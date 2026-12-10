@@ -221,6 +221,13 @@ export class Board {
         this.syncFromPhysics();
         this.dirty = true;
       }
+      // 마우스를 올린 주사위의 네모 테두리가 커졌다 작아졌다
+      if (this.lock && this.lock.visible) {
+        const k = 1 + 0.09 * Math.sin(now / 140);
+        this.lock.scale.set(k, k, k);
+        this.lock.material.opacity = 0.75 + 0.25 * Math.sin(now / 140);
+        this.dirty = true;
+      }
       if (this.dirty || this.tweens > 0) { r.render(this.scene, this.camera); this.dirty = false; }
       requestAnimationFrame(loop);
     };
@@ -453,23 +460,20 @@ export class Board {
   /** 마우스를 올린 주사위 위에 자물쇠(잠그기/풀기)를 띄운다 */
   hover(p) {
     if (!this.lock) {
-      const mk = (open) => canvasTex(128, 128, (g) => {
-        g.lineCap = 'round';
-        g.strokeStyle = open ? '#ffe7b0' : '#ffd27a'; g.lineWidth = 12;
-        g.beginPath();
-        if (open) g.arc(46, 54, 24, Math.PI, Math.PI * 1.9); else g.arc(64, 54, 24, Math.PI, 0);
-        g.stroke();
-        const body = g.createLinearGradient(0, 56, 0, 116);
-        body.addColorStop(0, open ? '#e9d3a6' : '#f3c76a'); body.addColorStop(1, open ? '#a88d5c' : '#b07d22');
-        g.fillStyle = body;
-        g.beginPath(); g.roundRect(26, 56, 76, 58, 12); g.fill();
-        g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 4; g.stroke();
-        g.fillStyle = '#3a2208'; g.beginPath(); g.arc(64, 80, 8, 0, Math.PI * 2); g.fill(); g.fillRect(60, 82, 8, 18);
-      });
-      this.lockTex = { lock: mk(false), open: mk(true) };
-      this.lock = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.lockTex.lock, depthTest: false, transparent: true }));
-      this.lock.scale.setScalar(0.75);
-      this.lock.renderOrder = 10;
+      // 주사위를 둘러싼 둥근 네모 테두리 (바닥에 눕힌 금빛 띠)
+      const sq = (w, r) => {
+        const p = new THREE.Shape();
+        const h = w / 2;
+        p.moveTo(-h + r, -h); p.lineTo(h - r, -h); p.quadraticCurveTo(h, -h, h, -h + r);
+        p.lineTo(h, h - r); p.quadraticCurveTo(h, h, h - r, h); p.lineTo(-h + r, h);
+        p.quadraticCurveTo(-h, h, -h, h - r); p.lineTo(-h, -h + r); p.quadraticCurveTo(-h, -h, -h + r, -h);
+        return p;
+      };
+      const shape = sq(1.55, 0.28);
+      shape.holes.push(sq(1.3, 0.2));
+      this.lock = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+      this.lock.rotation.x = -Math.PI / 2;
+      this.lock.renderOrder = 5;
       this.lock.visible = false;
       this.scene.add(this.lock);
     }
@@ -492,8 +496,11 @@ export class Board {
     }
     this.renderer.domElement.style.cursor = 'pointer';
     this.lockFor = target;
-    this.lock.material.map = this.state[target] === 'slot' ? this.lockTex.open : this.lockTex.lock;
-    this.lock.position.copy(this.dice[target].position).add(new THREE.Vector3(0, 1.05, 0));
+    // 거치대에 꽂힌 것(풀기)은 흰빛, 판 위(잡기)는 금빛
+    this.lock.material.color.set(this.state[target] === 'slot' ? 0xfff3dc : 0xffd27a);
+    const dp = this.dice[target].position;
+    this.lock.position.set(dp.x, this.state[target] === 'slot' ? RACK.h + 0.03 : 0.03, dp.z);
+    this.lock.rotation.z = 0;
     this.lock.visible = true;
     this.dirty = true;
   }

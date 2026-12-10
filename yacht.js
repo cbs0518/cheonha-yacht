@@ -148,6 +148,8 @@ function boardSound(kind, v) {
 
 /* ───────── 게임 상태 ───────── */
 
+let holdChain = Promise.resolve();
+let holdPending = 0;
 let S = null;
 let token = 0;
 
@@ -239,7 +241,7 @@ function render() {
   tb.querySelector('.por').dataset.pid = S.cur;
   setImg(tb.querySelector('.por img'), porSrc(p));
   // 굴릴 수 있을 때는 컵 밑에 금빛 테두리
-  board.setCupReady(mine && !S.busy && S.rolls < 3 && !S.held.every(Boolean));
+  board.setCupReady(mine && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean));
   renderSheet();
 }
 
@@ -330,6 +332,7 @@ async function afterRoll(vals) {
 
 async function rollDice(flick = null) {
   S.busy = true;
+  await holdsDone();
   S.pick = null;
   render();
   const ids = [0, 1, 2, 3, 4].filter((i) => !S.held[i]);
@@ -382,19 +385,23 @@ async function remoteTurn(p, t) {
 
 /* ───────── 사람 입력 ───────── */
 
-async function toggleHold(i) {
+/* 잡기/풀기는 막지 않고 줄 세워 차례로 처리한다 (빠르게 연달아 눌러도 먹히지 않게) */
+function toggleHold(i) {
   if (!myTurn() || S.busy || S.rolls === 0 || S.rolls >= 3) return;
-  S.busy = true;
   S.held[i] = !S.held[i];
+  const on = S.held[i];
   S.pick = null;
-  send({ t: 'hold', i, on: S.held[i] });
-  if (S.held[i]) await board.hold(i); else await board.unhold(i);
-  S.busy = false;
+  send({ t: 'hold', i, on });
+  holdPending++;
   render();
+  holdChain = holdChain.then(() => (on ? board.hold(i) : board.unhold(i))).catch(() => {}).then(() => { holdPending--; render(); });
+  return holdChain;
 }
+const holdsDone = async () => { while (holdPending > 0) await holdChain; };
 async function onSheetClick(e) {
   const td = e.target.closest('.row2.avail');
   if (!td || !myTurn() || S.busy) return;
+  await holdsDone();
   const k = td.dataset.k;
   if (S.pick !== k) { S.pick = k; play('click', { vol: 0.5 }); send({ t: 'pick', k }); renderSheet(); return; }
   S.busy = true;
@@ -815,7 +822,7 @@ $('#chatBar').addEventListener('submit', (e) => {
 
 
 board = new Board($('#tray'), { onDieClick: (i) => toggleHold(i), sound: boardSound });
-board.canGrab = () => myTurn() && !S.busy && S.rolls < 3 && !S.held.every(Boolean);
+board.canGrab = () => myTurn() && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean);
 board.canHold = () => myTurn() && !S.busy && S.rolls > 0 && S.rolls < 3;
 board.onThrow = (vel) => { if (myTurn()) rollDice(vel); };
 board.onSpawn = (ids, init) => { if (myTurn()) send({ t: 'throw', ids, init }); };
