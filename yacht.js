@@ -393,10 +393,10 @@ function toggleHold(i) {
   send({ t: 'hold', i, on });
   holdPending++;
   render();
-  holdChain = holdChain.then(() => (on ? board.hold(i) : board.unhold(i))).catch(() => {}).then(() => { holdPending--; render(); });
-  return holdChain;
+  // 서로 다른 주사위는 동시에 날아간다 (기다리지 않음)
+  return (on ? board.hold(i) : board.unhold(i)).catch(() => {}).then(() => { holdPending--; render(); });
 }
-const holdsDone = async () => { while (holdPending > 0) await holdChain; };
+const holdsDone = async () => { while (holdPending > 0) await sleep(30); };
 async function onSheetClick(e) {
   const td = e.target.closest('.row2.avail');
   if (!td || !myTurn() || S.busy) return;

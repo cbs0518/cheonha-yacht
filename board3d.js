@@ -169,6 +169,10 @@ export class Board {
     });
 
     this.ray = new THREE.Raycaster();
+    this.hopping = [0, 0, 0, 0, 0];
+    this.rowPos = [];
+    // 날아가는 중인 주사위는 누를 수 없다 (뒤 주사위가 대신 잡히지 않게)
+    this.pickable = () => this.dice.filter((m, i) => m.visible && !this.hopping[i] && this.state[i] !== 'flying');
     this.canGrab = () => false;
     this.onSpawn = () => {};      // 게임이 정한다: 지금 컵을 잡아 던질 수 있는지
     this.onThrow = () => {};
@@ -184,7 +188,7 @@ export class Board {
     };
     r.domElement.addEventListener('pointerdown', (e) => {
       this.ray.setFromCamera(ndc(e), this.camera);
-      const hit = this.ray.intersectObjects(this.dice.filter((m) => m.visible), true)[0];
+      const hit = this.ray.intersectObjects(this.pickable(), true)[0];
       if (hit && !this.drag) {
         let o = hit.object;
         while (o && !this.dice.includes(o)) o = o.parent;
@@ -491,7 +495,7 @@ export class Board {
     let target = -1;
     if (this.canHold()) {
       this.ray.setFromCamera(p, this.camera);
-      const hit = this.ray.intersectObjects(this.dice.filter((m) => m.visible), true)[0];
+      const hit = this.ray.intersectObjects(this.pickable(), true)[0];
       if (hit) {
         let o = hit.object;
         while (o && !this.dice.includes(o)) o = o.parent;
@@ -837,7 +841,8 @@ export class Board {
   }
   async lineUp() {
     const row = [0, 1, 2, 3, 4].filter((j) => this.state[j] === 'tray');
-    await Promise.all(row.map((i, n) => sleep(n * 35).then(() => this.hop(i, this.rowSpot(i), this.uprightQuat(this.values[i]), 300, 0.7))));
+    row.forEach((i) => { this.rowPos[i] = this.rowSpot(i); });
+    await Promise.all(row.map((i, n) => sleep(n * 35).then(() => this.hop(i, this.rowPos[i], this.uprightQuat(this.values[i]), 300, 0.7))));
     for (const i of row) {
       const m = this.dice[i];
       const b = this.bodies[i];
@@ -886,6 +891,10 @@ export class Board {
   }
 
   async hop(i, p1, q1, ms = 320, h = 1.6) {
+    this.hopping[i] = (this.hopping[i] || 0) + 1;
+    try { await this.hop0(i, p1, q1, ms, h); } finally { this.hopping[i]--; }
+  }
+  async hop0(i, p1, q1, ms, h) {
     const m = this.dice[i];
     const p0 = m.position.clone();
     const q0 = m.quaternion.clone();
@@ -950,11 +959,10 @@ export class Board {
     this.state[i] = 'slot';
     this.removeBody(i);
     this.sound('hold');
-    const rest = this.holdingAll ? Promise.resolve() : this.lineUp();
-    await this.hop(i, new THREE.Vector3(SLOT_X[slot], RACK.floor + D / 2, RACK.z), this.uprightQuat(this.values[i]));
+    // 남은 주사위는 제자리에 그대로 둔다 (자리가 바뀌면 다음 클릭이 엉뚱한 주사위를 잡는다)
+    await this.hop(i, new THREE.Vector3(SLOT_X[slot], RACK.floor + D / 2, RACK.z), this.uprightQuat(this.values[i]), 260, 1.2);
     this.sound('hit', 0.35);
     this.setGlow();
-    await rest;
   }
   /** 남은 주사위를 모두 거치대에 (마지막 굴림 뒤) */
   async holdAll() {
@@ -969,9 +977,17 @@ export class Board {
     this.slotOf[i] = -1;
     this.state[i] = 'tray';
     this.sound('hold');
-    this.addBody(i);
     this.setGlow();
-    await this.lineUp();
+    // 원래 줄 자리로 돌아간다
+    const p1 = this.rowPos[i] || this.rowSpot(i);
+    const q1 = this.uprightQuat(this.values[i]);
+    await this.hop(i, p1, q1, 260, 1.2);
+    const b = this.bodies[i];
+    b.position.set(p1.x, p1.y, p1.z);
+    b.quaternion.set(q1.x, q1.y, q1.z, q1.w);
+    b.velocity.setZero(); b.angularVelocity.setZero();
+    this.addBody(i);
+    b.sleep();
   }
   freeSpot(self) {
     for (let k = 0; k < 80; k++) {
