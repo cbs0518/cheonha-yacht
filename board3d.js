@@ -188,7 +188,7 @@ export class Board {
     };
     r.domElement.addEventListener('pointerdown', (e) => {
       this.ray.setFromCamera(ndc(e), this.camera);
-      if (this.okOn && !this.drag && this.ray.intersectObject(this.okBtn, true).length) {
+      if (this.okOn && this.okBtn.visible && !this.drag && this.ray.intersectObject(this.okBtn, true).length) {
         this.sound('click', 0.6);
         const g = this.okBtn;
         this.tween(160, (t) => { g.scale.setScalar(0.8 * (1 - Math.sin(t * Math.PI) * 0.12)); });
@@ -533,7 +533,7 @@ export class Board {
       }
     }
     const was = this.lock.visible ? this.lockFor : -1;
-    if (this.okOn) {
+    if (this.okOn && this.okBtn.visible) {
       this.ray.setFromCamera(p, this.camera);
       this.okHover = this.ray.intersectObject(this.okBtn, true).length > 0;
       if (this.okHover && target < 0) { this.renderer.domElement.style.cursor = 'pointer'; if (was >= 0) { this.lock.visible = false; this.dirty = true; } return; }
@@ -595,6 +595,8 @@ export class Board {
   setConfirm(on) {
     if (on === this.okOn) return;
     this.okOn = on;
+    // 확정은 화면 위 2D 버튼으로 (3D 패는 쓰지 않는다)
+    if (this.onConfirmShow) { this.onConfirmShow(on); return; }
     const g = this.okBtn;
     const s0 = g.scale.x;
     if (on) g.visible = true;
@@ -604,6 +606,14 @@ export class Board {
     }).then(() => { if (!this.okOn) g.visible = false; });
   }
   /** 확정: 컵이 오른쪽에서 들어와 판 위 주사위를 쓸어 담는다 */
+  /** 판 위 한 점의 화면 좌표 (캔버스 기준 px) */
+  screenOf(x, y, z) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    const c = this.renderer.domElement;
+    return { x: (v.x + 1) / 2 * c.clientWidth, y: (1 - v.y) / 2 * c.clientHeight };
+  }
+  /** 확정 버튼을 놓을 자리: 판 안쪽 위 가운데 */
+  confirmSpot() { return this.screenOf(0, 0, TRAY.z0 + 0.9); }
   async sweep() {
     this.setConfirm(false);
     await this.cupInNow();
@@ -955,12 +965,19 @@ export class Board {
     const startP = cup.position.clone();
     // 쏟고 나면 컵은 바로 세우며 오른쪽으로 자연스럽게 빠진다
     const away = this.cupAway.clone();
-    const back = this.tween(620, (t) => {
+    // 기운 채로 천천히 들어 올리며 오른쪽으로 빠진다 (135도 → 90도 정도까지만 세운다)
+    const rx0 = tilt.rotation.x;
+    const rxEnd = Math.PI / 2;
+    const back = this.tween(1100, (t) => {
       const e = ease(t);
-      tilt.rotation.x = tilt.rotation.x * 0.82;
-      tilt.rotation.z = -0.2 * Math.sin(t * Math.PI);
-      cup.position.lerpVectors(startP, away, e * e);
-      cup.position.y += Math.sin(t * Math.PI) * 0.8;
+      tilt.rotation.x = rx0 + (rxEnd - rx0) * e;
+      tilt.rotation.z = 0;
+      const up = ease(Math.min(1, t / 0.6));                  // 먼저 위로
+      const side = t < 0.25 ? 0 : ease((t - 0.25) / 0.75);   // 조금 뒤에 옆으로
+      cup.position.set(
+        startP.x + (away.x - startP.x) * side,
+        startP.y + 2.2 * up,
+        startP.z + (away.z - startP.z) * side);
     }).then(() => { tilt.rotation.set(0, 0, 0); cup.position.copy(this.cupAway); this.aimCup(); });
     this.cupIn = false;
     await this.settle(ids);

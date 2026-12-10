@@ -999,6 +999,16 @@ $('#chatBar').addEventListener('submit', (e) => {
 board = new Board($('#tray'), { onDieClick: (i) => toggleHold(i), sound: boardSound });
 board.canGrab = () => myTurn() && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean) && (S.rolls === 0 || S.gathered);
 board.canHold = () => myTurn() && !S.busy && S.rolls > 0 && S.rolls < 3 && !S.gathered;
+function placeOk() {
+  const b = $('#okBtn');
+  if (b.hidden) return;
+  const p = board.confirmSpot();
+  b.style.left = `${Math.round(p.x)}px`;
+  b.style.top = `${Math.round(p.y)}px`;
+}
+board.onConfirmShow = (on) => { $('#okBtn').hidden = !on; placeOk(); };
+addEventListener('resize', () => requestAnimationFrame(placeOk));
+$('#okBtn').addEventListener('click', () => { play('select', { vol: 0.6 }); board.onConfirm(); });
 board.onConfirm = async () => {
   if (!myTurn() || S.busy || S.gathered || S.rolls === 0 || S.rolls >= 3) return;
   S.busy = true;

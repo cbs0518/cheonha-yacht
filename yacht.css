@@ -775,3 +775,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #topChat .ticon + .ticon { margin-left: -4px; }
 #topChat:focus-within .ticon[type="submit"], #topChat .ticon:hover { opacity: 1 !important; }
 #topChat { padding-right: 4px; }
+/* 확정: 판 위쪽에 놓인 2D 버튼 */
+#okBtn {
+  position: absolute; z-index: 15; transform: translate(-50%, -50%);
+  min-width: 0; height: 38px; padding: 0 26px; font-size: 16px; letter-spacing: .3em; text-indent: .3em;
+  box-shadow: none; animation: okIn .22s ease-out;
+}
+@keyframes okIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.85); } }
