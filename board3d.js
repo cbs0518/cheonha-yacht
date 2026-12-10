@@ -11,12 +11,12 @@ const D = 1;                                   // 주사위 한 변
 const TRAY = { x0: -4.4, x1: 4.4, z0: -2.9, z1: 2.5, wall: 0.95, frame: 0.55 };
 const RACK = { z: 3.75, w: 10.0, d: 1.45, h: 0.5, hole: 1.14, floor: 0.1 };
 const SLOT_X = [-3.4, -1.7, 0, 1.7, 3.4];
-const CUP_S = 1.32;   // 컵 굵기 배율 (주사위 다섯 개가 들어가게)
-const CUP_H = 1.12;   // 컵 높이 배율
-const CUP_FLOAT = 2.3; // 판 위에 떠 있는 높이
-const DIE_IN_CUP = 0.86;
-// 컵 안에서 주사위가 놓이는 자리 (컵 기준 좌표, 아래 셋 + 위 둘)
-const CUP_SPOTS = [[-0.42, 0.5, -0.3], [0.44, 0.5, -0.22], [0.02, 0.5, 0.46], [-0.2, 1.36, 0.12], [0.32, 1.38, -0.05]];
+const CUP_S = 1.75;   // 컵 굵기 배율
+const CUP_H = 1.3;    // 컵 높이 배율
+const CUP_FLOAT = 1.7; // 판 위에 떠 있는 높이
+const DIE_IN_CUP = 0.8;
+// 컵 안에서 주사위가 놓이는 자리 (컵 기준 좌표): 바닥에 셋(삼각형), 그 위에 둘 — 서로 겹치지 않게
+const CUP_SPOTS = [[0, 0.5, 0.78], [-0.68, 0.5, -0.39], [0.68, 0.5, -0.39], [-0.62, 1.45, 0.15], [0.62, 1.45, -0.15]];
 // BoxGeometry 면 순서(+x, -x, +y, -y, +z, -z)에 붙는 눈. 마주 보는 면의 합은 7
 const AXIS = { 2: [1, 0, 0], 5: [-1, 0, 0], 3: [0, 1, 0], 4: [0, -1, 0], 1: [0, 0, 1], 6: [0, 0, -1] };
 for (const k in AXIS) AXIS[k] = new THREE.Vector3(...AXIS[k]);
@@ -199,7 +199,7 @@ export class Board {
       const p = onPlane(e);
       if (!p) return;
       const onCup = this.ray.intersectObject(this.cup, true).length > 0;
-      const near = Math.hypot(p.x - this.cup.position.x, p.z - this.cup.position.z) < 2.0;
+      const near = Math.hypot(p.x - this.cup.position.x, p.z - this.cup.position.z) < 2.7;
       if (!onCup && !near) return;
       try { r.domElement.setPointerCapture(e.pointerId); } catch (err) { /* 합성 이벤트 */ }
       this.startDrag(p, e.pointerId);
@@ -262,7 +262,7 @@ export class Board {
     this.insetTop = wide ? Math.min(34, h * 0.07) : Math.min(26, h * 0.06);
     // 컵은 쓸 때만 판 뒤쪽 오른편 모서리로 들어온다
     // 컵은 판 위 공중에 떠서 들어온다
-    this.cupHome.set(TRAY.x1 - 1.3, CUP_FLOAT, TRAY.z0 + 1.1);
+    this.cupHome.set(TRAY.x1 - 1.5, CUP_FLOAT, TRAY.z0 + 1.2);
     this.cupAway.set(TRAY.x1 + 11, CUP_FLOAT, TRAY.z0 + 1.1);
     if (!this.cupBusy && !this.cupMove) { this.cup.position.copy(this.cupIn ? this.cupHome : this.cupAway); this.aimCup(); }
 
@@ -460,7 +460,7 @@ export class Board {
     band.position.y = 1.15;
     g.add(band);
     // 굴릴 수 있을 때 컵 밑에 켜지는 금빛 고리
-    this.cupRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 48), new THREE.MeshBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+    this.cupRing = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.1, 56), new THREE.MeshBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
     this.cupRing.rotation.x = -Math.PI / 2;
     this.cupRing.position.y = 0.02;
     this.cupRing.visible = false;
@@ -649,8 +649,13 @@ export class Board {
   placeInCup(i, k, rattle = 0) {
     const m = this.dice[i];
     const [x, y, z] = CUP_SPOTS[k];
-    m.position.set(x + rnd(-rattle, rattle), y + rnd(0, rattle * 1.5), z + rnd(-rattle, rattle));
-    if (rattle) m.rotation.set(m.rotation.x + rnd(-0.5, 0.5), m.rotation.y + rnd(-0.5, 0.5), m.rotation.z + rnd(-0.5, 0.5));
+    // 반듯이 눕힌 채 방향만 돌린다 (마구 돌리면 옆 주사위와 겹친다)
+    if (!this.cupYaw) this.cupYaw = [];
+    if (this.cupYaw[i] === undefined || rattle) this.cupYaw[i] = (this.cupYaw[i] || rnd(0, 6.3)) + rnd(-0.4, 0.4) * (rattle ? 1 : 0);
+    const r = Math.min(rattle, 0.08);
+    m.position.set(x + rnd(-r, r), y + rnd(0, r * 1.5), z + rnd(-r, r));
+    m.quaternion.copy(this.uprightQuat(this.values[i] || 1, this.cupYaw[i]));
+    m.rotateX(rnd(-0.12, 0.12) * (rattle ? 1 : 0.5));
   }
   /** 흔드는 동안 컵 속 주사위가 달그락거린다 */
   rattleCup(amount = 0.12) {
