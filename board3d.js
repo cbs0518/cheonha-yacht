@@ -191,7 +191,7 @@ export class Board {
       if (this.okOn && !this.drag && this.ray.intersectObject(this.okBtn, true).length) {
         this.sound('click', 0.6);
         const g = this.okBtn;
-        this.tween(160, (t) => { g.scale.setScalar(1 - Math.sin(t * Math.PI) * 0.12); });
+        this.tween(160, (t) => { g.scale.setScalar(0.8 * (1 - Math.sin(t * Math.PI) * 0.12)); });
         this.onConfirm();
         return;
       }
@@ -239,7 +239,7 @@ export class Board {
       }
       if (this.okBtn && this.okBtn.visible) {
         const g = this.okBtn;
-        g.position.set(0, 2.1 + Math.sin(now / 520) * 0.12, TRAY.z0 + 1.55);
+        g.position.set(0, 1.5 + Math.sin(now / 520) * 0.08, TRAY.z0 + 1.35);
         g.quaternion.copy(this.camera.quaternion);
         g.children[0].material.emissive = g.children[0].material.emissive || new THREE.Color();
         g.children[0].material.emissive.setRGB(0.25, 0.17, 0.04).multiplyScalar((this.okHover ? 1.2 : 0.4) + Math.sin(now / 300) * 0.25);
@@ -600,7 +600,7 @@ export class Board {
     if (on) g.visible = true;
     this.tween(on ? 320 : 200, (t) => {
       const e = on ? 1 - Math.pow(1 - t, 3) * Math.cos(t * 4) : t;
-      g.scale.setScalar(Math.max(0.001, on ? s0 + (1 - s0) * e : s0 * (1 - e)));
+      g.scale.setScalar(Math.max(0.001, on ? s0 + (0.8 - s0) * e : s0 * (1 - e)));
     }).then(() => { if (!this.okOn) g.visible = false; });
   }
   /** 확정: 컵이 오른쪽에서 들어와 판 위 주사위를 쓸어 담는다 */
@@ -881,19 +881,27 @@ export class Board {
       const A = cup.position.clone();
       const r0x = tilt.rotation.x;
       const r0z = tilt.rotation.z;
-      // 판 오른쪽 끝으로 옮겨 판 쪽(왼쪽)으로 45도 기울여 쏟는다
+      // 판 오른쪽 끝 위로 들어 올려, 입구가 판 쪽 아래를 향하도록 135도까지 기울여 쏟는다
       toC.set(-1, 0, 0);
-      const E = new THREE.Vector3(T.x1 - 0.5, CUP_FLOAT + 1.0, THREE.MathUtils.clamp(A.z, T.z0 + 1.6, T.z1 - 1.6));
+      const E = new THREE.Vector3(T.x1 - 0.2, CUP_FLOAT + 1.6, THREE.MathUtils.clamp(A.z, T.z0 + 1.6, T.z1 - 1.6));
       const y0 = cup.rotation.y;
       const ry = Math.atan2(toC.x, toC.z);
-      const ang = Math.PI / 4;
-      await this.tween(220, (t) => { const e = ease(t); cup.position.lerpVectors(A, E, e); cup.position.y += Math.sin(t * Math.PI) * 0.3; cup.rotation.y = y0 + (ry - y0) * e; tilt.rotation.x = r0x * (1 - e); tilt.rotation.z = r0z * (1 - e); });
-      A.copy(E); A.y -= 0.6;
-      await this.tween(220, (t) => {
+      const ang = Math.PI * 0.75;
+      await this.tween(260, (t) => {
         const e = ease(t);
-        tilt.rotation.x = e * ang;
-        cup.position.y = A.y + 0.6 + e * 0.3;
-        this.slideToMouth(e);
+        cup.position.lerpVectors(A, E, e);
+        cup.position.y += Math.sin(t * Math.PI) * 0.25;
+        cup.rotation.y = y0 + (ry - y0) * e;
+        tilt.rotation.x = r0x * (1 - e) + e * 0.25;   // 옮기면서 미리 살짝 기운다
+        tilt.rotation.z = r0z * (1 - e);
+      });
+      // 기울이는 동안 입구가 내려오는 만큼 함께 들어 준다 (끝에 살짝 멈칫)
+      await this.tween(340, (t) => {
+        const e = t < 0.85 ? ease(t / 0.85) * 1.04 : 1.04 - 0.04 * ((t - 0.85) / 0.15);
+        tilt.rotation.x = 0.25 + (ang - 0.25) * e;
+        cup.position.y = E.y + 1.0 * Math.min(1, e);
+        cup.position.x = E.x + 0.35 * Math.min(1, e);
+        this.slideToMouth(Math.min(1, e));
       });
     }
     const m = this.mouth();

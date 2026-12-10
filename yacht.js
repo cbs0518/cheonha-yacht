@@ -147,6 +147,28 @@ function boardSound(kind, v) {
   else if (kind === 'click') play('select', { vol: v || 0.6, rate: 1.2 });
 }
 
+/* ───────── 안 굴리면 자동으로 쏟기 ───────── */
+const AUTO_SEC = 10;
+let autoT = null;
+let autoLeft = 0;
+function autoRoll(on) {
+  const el = $('#autoRoll');
+  if (!on) { clearInterval(autoT); autoT = null; if (el) el.hidden = true; return; }
+  if (autoT) return;
+  autoLeft = AUTO_SEC * 4;
+  autoT = setInterval(() => {
+    if (board.drag) { autoLeft = AUTO_SEC * 4; el.hidden = true; return; }   // 흔드는 중이면 다시 센다
+    autoLeft--;
+    const sec = Math.ceil(autoLeft / 4);
+    el.hidden = sec > 5;
+    el.textContent = `${sec}초 뒤 자동으로 쏟습니다`;
+    if (autoLeft <= 0) {
+      clearInterval(autoT); autoT = null; el.hidden = true;
+      if (myTurn() && board.canGrab() && !board.drag) rollDice(null);
+    }
+  }, 250);
+}
+
 /* ───────── 게임 상태 ───────── */
 
 let holdChain = Promise.resolve();
@@ -227,20 +249,30 @@ function dockLog(p, text, kind = 'say') {
 function syncHist() {
   const h = $('#chatHist');
   if (h.hidden) return;
-  h.innerHTML = $('#dockLog').innerHTML || '<p class="empty">아직 대화가 없습니다</p>';
-  h.scrollTop = h.scrollHeight;
+  const list = h.querySelector('.hlist');
+  list.innerHTML = $('#dockLog').innerHTML || '<p class="empty">아직 대화가 없습니다</p>';
+  list.scrollTop = list.scrollHeight;
 }
-$('#histBtn').addEventListener('click', (e) => {
-  e.preventDefault();
+function openHist(on) {
   const h = $('#chatHist');
-  h.hidden = !h.hidden;
-  $('#histBtn').classList.toggle('on', !h.hidden);
-  if (!h.hidden) {
-    const tc = $('#topChat');
-    h.style.left = '10px'; h.style.right = '10px';
-    h.style.top = `${tc.offsetTop + tc.offsetHeight + 6}px`;
-    syncHist();
-  }
+  h.hidden = !on;
+  if (on) syncHist();
+}
+$('#chatHist').innerHTML = `<div class="hsheet"><header><b>대화 기록</b><button type="button" class="hclose" title="닫기">✕</button></header><div class="hlist"></div>
+  <form class="hform" autocomplete="off"><input maxlength="40" placeholder="채팅 입력…"><button class="primary" type="submit">보내기</button></form></div>`;
+$('#histBtn').addEventListener('click', (e) => { e.preventDefault(); openHist(true); });
+$('#chatHist .hclose').addEventListener('click', () => openHist(false));
+$('#chatHist').addEventListener('click', (e) => { if (e.target.id === 'chatHist') openHist(false); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#chatHist').hidden) openHist(false); });
+$('#chatHist .hform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = $('#chatHist .hform input');
+  const text = inp.value.trim().slice(0, 40);
+  if (!text || !S) return;
+  if (S.online) send({ t: 'chat', text });
+  showChat(me(), text);
+  inp.value = '';
+  if (matchMedia('(pointer: coarse)').matches) inp.blur(); else inp.focus();
 });
 new MutationObserver(syncHist).observe($('#dockLog'), { childList: true });
 function say(p, text, ms = 1800) {
@@ -281,8 +313,10 @@ function render() {
   // 굴릴 수 있을 때는 컵 밑에 금빛 테두리
   const can = mine && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean);
   board.setCupReady(can && (S.rolls === 0 || S.gathered));
+  autoRoll(can && (S.rolls === 0 || S.gathered));
   // 굴린 뒤에는 잡을 것을 고르고 '확정'을 눌러야 컵이 들어와 쓸어 담는다
-  board.setConfirm(can && S.rolls > 0 && !S.gathered);
+  // (잡는 중에도 그대로 둔다: 잡을 때마다 커졌다 작아지지 않게)
+  board.setConfirm(mine && !S.busy && S.rolls > 0 && S.rolls < 3 && !S.held.every(Boolean) && !S.gathered);
   renderSheet();
 }
 
@@ -554,12 +588,16 @@ async function aiTurn(p, t) {
 
 /* ───────── 끝 ───────── */
 
-function finish() {
+function finish(gaveUp = null) {
   const a = me();
   const b = opp();
   const ta = totalOf(a);
   const tb = totalOf(b);
-  const win = ta > tb ? a : tb > ta ? b : null;
+  const win = gaveUp ? (gaveUp === a ? b : a) : ta > tb ? a : tb > ta ? b : null;
+  S.over = true;
+  autoRoll(false);
+  board.setConfirm(false);
+  board.setCupReady(false);
   if (win) {
     const lose = win === a ? b : a;
     setPortrait(win, 'smile');
@@ -572,6 +610,7 @@ function finish() {
     openModal(`
       ${win ? `<img class="result-por" src="./portraits/${win.hero.id}_smile.jpg" alt="">` : ''}
       <h2>${win === a ? '승리!' : win ? '패배…' : '무승부'}</h2>
+      ${gaveUp ? `<p class="sub">${esc(label(gaveUp))} 기권</p>` : ''}
       <p class="sub">${esc(label(a))} ${ta} : ${tb} ${esc(label(b))}</p>
       <div class="row">
         ${canAgain ? '<button class="primary" data-act="again">다시 하기</button>' : '<p class="sub">방장이 다시 시작하면 이어집니다.</p>'}
@@ -823,6 +862,7 @@ if (NET) {
       return;
     }
     if (d.t === 'chat') { if (S && S.online) showChat(opp(), String(d.text || '').slice(0, 40)); return; }
+    if (d.t === 'forfeit') { if (S && S.online) forfeit(opp()); return; }
     if (S && S.online) pushMsg(d);
   });
 }
@@ -867,7 +907,32 @@ $('#menuDrop').addEventListener('click', (e) => {
   if (m === 'chat') { const bar = $('#chatBar'); bar.hidden = !bar.hidden; if (!bar.hidden) $('#chatIn').focus(); }
   if (m === 'rules') showRules(() => closeModal());
   if (m === 'home' && S) confirmHome();
+  if (m === 'forfeit' && S && !S.over) confirmForfeit();
 });
+function confirmForfeit() {
+  openModal(`
+    <h2>기권할까요?</h2>
+    <p class="sub">이 판은 패배로 끝납니다.</p>
+    <div class="row"><button class="primary" data-act="yes">기권</button><button class="ghost" data-act="no">계속하기</button></div>`);
+  $('#modalSheet').onclick = (e) => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    if (a.dataset.act !== 'yes') { closeModal(); return; }
+    closeModal();
+    forfeit(me());
+  };
+}
+/** 기권: 진행 중인 판을 멈추고 결과를 띄운다 */
+function forfeit(p) {
+  if (!S || S.over) return;
+  if (p === me() && S.online) send({ t: 'forfeit' });
+  token++;
+  S.over = true;
+  S.busy = true;
+  say(p, '…여기까지다.', 2500);
+  setPortrait(p, 'down');
+  finish(p);
+}
 /* ───────── 채팅 (온라인) ───────── */
 function showChat(p, text) {
   if (!text.trim()) return;
@@ -890,8 +955,9 @@ function layoutTopChat() {
   const l = $('#roundBox').getBoundingClientRect();
   const r = $('#turnBox').getBoundingClientRect();
   const tc = $('#topChat');
-  tc.style.left = `${Math.round(l.right - st.left + 26)}px`;
-  tc.style.right = `${Math.round(st.right - r.left + 22)}px`;
+  const m = st.width * 0.05;   // 좌우 여백은 화면 너비에 비례 (넓을수록 넓게)
+  tc.style.left = `${Math.round(l.right - st.left + m)}px`;
+  tc.style.right = `${Math.round(st.right - r.left + m)}px`;
   tc.style.top = `${Math.round(l.top - st.top + (l.height - tc.offsetHeight) / 2)}px`;
 }
 addEventListener('resize', () => requestAnimationFrame(layoutTopChat));
