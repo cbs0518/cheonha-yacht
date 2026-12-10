@@ -92,6 +92,11 @@ const saveSettings = () => { try { localStorage.setItem('yacht-settings', JSON.s
 if (!settings.device) { settings.device = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join(''); saveSettings(); }
 function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 const myHero = () => HEROES[hash(settings.device) % HEROES.length];
+/* 무작위 닉네임: 삼국지 느낌의 꾸밈말 + 이름 (예: 날랜 기러기) */
+const NICK_A = ['날랜', '푸른', '붉은', '용맹한', '고요한', '영리한', '늠름한', '굳센', '지혜로운', '하얀', '떠도는', '졸린', '배고픈', '수줍은', '호탕한', '느긋한', '신중한', '엉뚱한', '대담한', '빛나는'];
+const NICK_B = ['기러기', '호랑이', '책사', '백마', '적토마', '매', '청룡', '학', '여우', '늑대', '곰', '나그네', '궁수', '창병', '서생', '의원', '사신', '술꾼', '선비', '두루미'];
+const randomNick = () => `${NICK_A[rand(NICK_A.length)]} ${NICK_B[rand(NICK_B.length)]}`;
+if (!(settings.nick || '').trim()) { settings.nick = randomNick(); saveSettings(); }
 const myNick = () => (settings.nick || '').trim() || myHero().name;
 /** 장수(닉네임) — 닉네임이 장수 이름과 같으면 장수 이름만 */
 const label = (p) => (p.nick && p.nick !== p.hero.name ? `${p.hero.name}(${p.nick})` : p.hero.name);
@@ -582,7 +587,8 @@ function showStart() {
     <h1>天下骰</h1>
     <h2>천하 야추</h2>
     <button class="mehero" data-act="art"><img src="./portraits/${h.id}.jpg" alt=""></button>
-    <p class="sub">이 기기의 장수 · <b style="color:var(--gold)">${esc(label({ hero: h, nick: myNick() }))}</b></p>
+    <p class="sub">이 기기의 장수 · <b style="color:var(--gold)" id="meLabel">${esc(label({ hero: h, nick: myNick() }))}</b></p>
+    ${nickField()}
     <div class="row col">
       <button class="primary" data-act="solo">컴퓨터와 대전</button>
       <div class="row">
@@ -601,17 +607,20 @@ function showStart() {
     if (act === 'join') showJoin();
     if (act === 'rules') showRules(showStart);
   };
+  bindNick(() => { $('#meLabel').textContent = label({ hero: h, nick: myNick() }); });
 }
 
 /* ───────── 온라인 방 ───────── */
 
 let guest = null;   // 방장: 들어온 상대 { id, nick, hero }
 
-const nickField = () => `<label class="nick">닉네임 <input id="nickIn" maxlength="10" value="${esc(myNick())}" placeholder="${esc(myHero().name)}"></label>`;
-function bindNick() {
+const nickField = () => `<label class="nick">닉네임 <input id="nickIn" maxlength="10" value="${esc(myNick())}"><button type="button" class="dice-btn" id="nickRoll" title="다른 닉네임">🎲</button></label>`;
+function bindNick(onChange = () => {}) {
   const inp = $('#nickIn');
   if (!inp) return;
-  inp.addEventListener('input', () => { settings.nick = inp.value.trim() === myHero().name ? '' : inp.value.trim(); saveSettings(); });
+  inp.addEventListener('input', () => { settings.nick = inp.value.trim(); saveSettings(); onChange(); });
+  inp.addEventListener('blur', () => { if (!inp.value.trim()) { inp.value = settings.nick = randomNick(); saveSettings(); onChange(); } });
+  $('#nickRoll').addEventListener('click', () => { inp.value = settings.nick = randomNick(); saveSettings(); play('click', { vol: 0.5 }); onChange(); });
 }
 function leaveRoom() { guest = null; if (NET && NET.role) NET.close(); }
 

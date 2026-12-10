@@ -512,3 +512,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes popL2 { from { transform: translateX(20px) scale(.8); opacity: 0; } }
 #turnBox .bubble { font-size: 15px; padding: 9px 14px; }
 @media (max-height: 520px) { #chatFeed { top: 56px; } .cmsg .ctext { font-size: 14px; padding: 6px 10px; } }
+.dice-btn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, .3); font-size: 18px; padding: 0; }
