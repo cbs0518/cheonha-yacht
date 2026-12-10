@@ -188,6 +188,13 @@ export class Board {
     };
     r.domElement.addEventListener('pointerdown', (e) => {
       this.ray.setFromCamera(ndc(e), this.camera);
+      if (this.okOn && !this.drag && this.ray.intersectObject(this.okBtn, true).length) {
+        this.sound('click', 0.6);
+        const g = this.okBtn;
+        this.tween(160, (t) => { g.scale.setScalar(1 - Math.sin(t * Math.PI) * 0.12); });
+        this.onConfirm();
+        return;
+      }
       const hit = this.ray.intersectObjects(this.pickable(), true)[0];
       if (hit && !this.drag) {
         let o = hit.object;
@@ -218,6 +225,7 @@ export class Board {
     r.domElement.addEventListener('pointerup', up);
     r.domElement.addEventListener('pointercancel', up);
 
+    this.buildConfirm();
     this.resize();
     new ResizeObserver(() => this.resize()).observe(container);
     this.last = performance.now();
@@ -227,6 +235,14 @@ export class Board {
       if (this.simulating) {
         this.world.step(1 / 150, dt * 1.15, 12);
         this.syncFromPhysics();
+        this.dirty = true;
+      }
+      if (this.okBtn && this.okBtn.visible) {
+        const g = this.okBtn;
+        g.position.set(0, 2.1 + Math.sin(now / 520) * 0.12, TRAY.z0 + 1.55);
+        g.quaternion.copy(this.camera.quaternion);
+        g.children[0].material.emissive = g.children[0].material.emissive || new THREE.Color();
+        g.children[0].material.emissive.setRGB(0.25, 0.17, 0.04).multiplyScalar((this.okHover ? 1.2 : 0.4) + Math.sin(now / 300) * 0.25);
         this.dirty = true;
       }
       if (this.cupRing.visible) { this.cupRing.position.x = this.cup.position.x; this.cupRing.position.z = this.cup.position.z; }
@@ -517,6 +533,11 @@ export class Board {
       }
     }
     const was = this.lock.visible ? this.lockFor : -1;
+    if (this.okOn) {
+      this.ray.setFromCamera(p, this.camera);
+      this.okHover = this.ray.intersectObject(this.okBtn, true).length > 0;
+      if (this.okHover && target < 0) { this.renderer.domElement.style.cursor = 'pointer'; if (was >= 0) { this.lock.visible = false; this.dirty = true; } return; }
+    } else this.okHover = false;
     if (target < 0) {
       if (was >= 0) { this.lock.visible = false; this.dirty = true; }
       this.renderer.domElement.style.cursor = this.canGrab() ? 'grab' : '';
@@ -542,6 +563,55 @@ export class Board {
     if (!inside && !this.cupBodyOn) { this.world.addBody(this.cupBody); this.cupBodyOn = true; }
   }
   liftCupBody() { if (this.cupBodyOn) { this.world.removeBody(this.cupBody); this.cupBodyOn = false; } }
+
+  /** 판 위에 떠 있는 3D 확정 패 */
+  buildConfirm() {
+    const g = new THREE.Group();
+    const plaque = new THREE.Mesh(new RoundedBoxGeometry(3.1, 1.05, 0.28, 4, 0.12), new THREE.MeshStandardMaterial({ color: 0x7a1010, roughness: 0.32, metalness: 0.15, envMapIntensity: 0.9 }));
+    const rim = new THREE.Mesh(new RoundedBoxGeometry(3.3, 1.25, 0.2, 4, 0.14), new THREE.MeshStandardMaterial({ color: 0xd8a640, roughness: 0.28, metalness: 0.85 }));
+    rim.position.z = -0.05;
+    const tex = canvasTex(512, 170, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.font = '700 104px "Noto Serif KR", "Nanum Myeongjo", serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 8; c.shadowOffsetY = 4;
+      const gr = c.createLinearGradient(0, 30, 0, 140); gr.addColorStop(0, '#fff1c4'); gr.addColorStop(1, '#e0aa48');
+      c.fillStyle = gr;
+      c.fillText('확 정', w / 2, h / 2 + 6);
+    });
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1, 1);
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.0), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    label.position.z = 0.15;
+    g.add(rim, plaque, label);
+    plaque.castShadow = rim.castShadow = true;
+    g.visible = false;
+    g.scale.setScalar(0.001);
+    this.scene.add(g);
+    this.okBtn = g;
+    this.okOn = false;
+    this.okHover = false;
+    this.onConfirm = () => {};
+  }
+  setConfirm(on) {
+    if (on === this.okOn) return;
+    this.okOn = on;
+    const g = this.okBtn;
+    const s0 = g.scale.x;
+    if (on) g.visible = true;
+    this.tween(on ? 320 : 200, (t) => {
+      const e = on ? 1 - Math.pow(1 - t, 3) * Math.cos(t * 4) : t;
+      g.scale.setScalar(Math.max(0.001, on ? s0 + (1 - s0) * e : s0 * (1 - e)));
+    }).then(() => { if (!this.okOn) g.visible = false; });
+  }
+  /** 확정: 컵이 오른쪽에서 들어와 판 위 주사위를 쓸어 담는다 */
+  async sweep() {
+    this.setConfirm(false);
+    await this.cupInNow();
+    const ids = [0, 1, 2, 3, 4].filter((i) => this.state[i] === 'tray');
+    ids.forEach((i) => this.removeBody(i));
+    if (ids.length) await this.flyToCup(ids);
+    this.placeCupBody();
+  }
 
   setCupReady(on) {
     this.wantCup = on;
@@ -875,14 +945,16 @@ export class Board {
     this.simulating = true;
     // 컵은 위로 올라가며 바로 세워 제자리(모서리 위)로 돌아간다
     const startP = cup.position.clone();
-    const back = this.tween(560, (t) => {
+    // 쏟고 나면 컵은 바로 세우며 오른쪽으로 자연스럽게 빠진다
+    const away = this.cupAway.clone();
+    const back = this.tween(620, (t) => {
       const e = ease(t);
-      tilt.rotation.x = tilt.rotation.x * 0.8;
-      tilt.rotation.z *= 0.85;
-      cup.position.lerpVectors(startP, home, e);
-      cup.position.y += Math.sin(t * Math.PI) * 1.4;
-    }).then(() => { tilt.rotation.set(0, 0, 0); cup.position.copy(this.cupHome); this.aimCup(); this.placeCupBody(); });
-    this.cupIn = true;
+      tilt.rotation.x = tilt.rotation.x * 0.82;
+      tilt.rotation.z = -0.2 * Math.sin(t * Math.PI);
+      cup.position.lerpVectors(startP, away, e * e);
+      cup.position.y += Math.sin(t * Math.PI) * 0.8;
+    }).then(() => { tilt.rotation.set(0, 0, 0); cup.position.copy(this.cupAway); this.aimCup(); });
+    this.cupIn = false;
     await this.settle(ids);
     await back;
     this.cupBusy = false;

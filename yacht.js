@@ -144,6 +144,7 @@ function boardSound(kind, v) {
   else if (kind === 'rattle') play('click', { vol: 0.2 + v * 0.45, rate: 1.3 + Math.random() * 0.6 });
   else if (kind === 'throw') play('whoosh', { vol: 0.5 });
   else if (kind === 'hold') play('select', { vol: 0.5 });
+  else if (kind === 'click') play('select', { vol: v || 0.6, rate: 1.2 });
 }
 
 /* ───────── 게임 상태 ───────── */
@@ -222,6 +223,26 @@ function dockLog(p, text, kind = 'say') {
   while (log.children.length > 60) log.firstChild.remove();
   log.scrollTop = log.scrollHeight;
 }
+/* 세로 화면 채팅줄의 ▾: 대화 기록 펼치기 */
+function syncHist() {
+  const h = $('#chatHist');
+  if (h.hidden) return;
+  h.innerHTML = $('#dockLog').innerHTML || '<p class="empty">아직 대화가 없습니다</p>';
+  h.scrollTop = h.scrollHeight;
+}
+$('#histBtn').addEventListener('click', (e) => {
+  e.preventDefault();
+  const h = $('#chatHist');
+  h.hidden = !h.hidden;
+  $('#histBtn').classList.toggle('on', !h.hidden);
+  if (!h.hidden) {
+    const tc = $('#topChat');
+    h.style.left = '10px'; h.style.right = '10px';
+    h.style.top = `${tc.offsetTop + tc.offsetHeight + 6}px`;
+    syncHist();
+  }
+});
+new MutationObserver(syncHist).observe($('#dockLog'), { childList: true });
 function say(p, text, ms = 1800) {
   dockLog(p, text, 'say');
   const b = $('#turnBox .bubble');
@@ -258,7 +279,10 @@ function render() {
   tb.querySelector('.por').dataset.pid = S.cur;
   setImg(tb.querySelector('.por img'), porSrc(p));
   // 굴릴 수 있을 때는 컵 밑에 금빛 테두리
-  board.setCupReady(mine && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean));
+  const can = mine && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean);
+  board.setCupReady(can && (S.rolls === 0 || S.gathered));
+  // 굴린 뒤에는 잡을 것을 고르고 '확정'을 눌러야 컵이 들어와 쓸어 담는다
+  board.setConfirm(can && S.rolls > 0 && !S.gathered);
   renderSheet();
 }
 
@@ -316,6 +340,7 @@ async function run(t) {
     S.rolls = 0;
     S.held = [false, false, false, false, false];
     S.pick = null;
+    S.gathered = true;
     S.players.forEach((q) => { q.justK = null; q.pickK = null; });
     S.busy = true;
     render();
@@ -337,6 +362,7 @@ async function run(t) {
 async function afterRoll(vals) {
   S.dice = vals;
   S.rolls++;
+  S.gathered = false;
   const p = cur();
   if (score('yacht', S.dice)) { mood(p, 'smile'); say(p, '이것이 천하통일이다!'); }
   else if (score('lstr', S.dice) && p.scores.lstr === undefined) { mood(p, 'smile'); say(p, '장사진이 펼쳐졌다!'); }
@@ -388,6 +414,13 @@ async function remoteTurn(p, t) {
       const vals = await board.throwDice(m.ids, null, { init: m.init, final: nextMsg().then((x) => x.fin) });
       if (t !== token) return;
       await afterRoll(vals);
+    } else if (m.t === 'sweep') {
+      S.busy = true;
+      render();
+      await board.sweep();
+      S.gathered = true;
+      S.busy = false;
+      render();
     } else if (m.t === 'hold') {
       S.held[m.i] = m.on;
       if (m.on) await board.hold(m.i); else await board.unhold(m.i);
@@ -406,7 +439,7 @@ async function remoteTurn(p, t) {
 
 /* 잡기/풀기는 막지 않고 줄 세워 차례로 처리한다 (빠르게 연달아 눌러도 먹히지 않게) */
 function toggleHold(i) {
-  if (!myTurn() || S.busy || S.rolls === 0 || S.rolls >= 3) return;
+  if (!myTurn() || S.busy || S.rolls === 0 || S.rolls >= 3 || S.gathered) return;
   S.held[i] = !S.held[i];
   const on = S.held[i];
   S.pick = null;
@@ -858,7 +891,7 @@ function layoutTopChat() {
   const r = $('#turnBox').getBoundingClientRect();
   const tc = $('#topChat');
   tc.style.left = `${Math.round(l.right - st.left + 26)}px`;
-  tc.style.right = `${Math.round(st.right - r.left + 8)}px`;
+  tc.style.right = `${Math.round(st.right - r.left + 22)}px`;
   tc.style.top = `${Math.round(l.top - st.top + (l.height - tc.offsetHeight) / 2)}px`;
 }
 addEventListener('resize', () => requestAnimationFrame(layoutTopChat));
@@ -898,8 +931,20 @@ $('#chatBar').addEventListener('submit', (e) => {
 
 
 board = new Board($('#tray'), { onDieClick: (i) => toggleHold(i), sound: boardSound });
-board.canGrab = () => myTurn() && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean);
-board.canHold = () => myTurn() && !S.busy && S.rolls > 0 && S.rolls < 3;
+board.canGrab = () => myTurn() && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean) && (S.rolls === 0 || S.gathered);
+board.canHold = () => myTurn() && !S.busy && S.rolls > 0 && S.rolls < 3 && !S.gathered;
+board.onConfirm = async () => {
+  if (!myTurn() || S.busy || S.gathered || S.rolls === 0 || S.rolls >= 3) return;
+  S.busy = true;
+  await holdsDone();
+  S.pick = null;
+  render();
+  send({ t: 'sweep' });
+  await board.sweep();
+  S.gathered = true;
+  S.busy = false;
+  render();
+};
 board.onThrow = (vel) => { if (myTurn()) rollDice(vel); };
 board.onSpawn = (ids, init) => { if (myTurn()) send({ t: 'throw', ids, init }); };
 document.body.style.setProperty('--field', `url("./bg/${FIELDS[rand(FIELDS.length)]}.jpg")`);

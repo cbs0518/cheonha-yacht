@@ -738,3 +738,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 /* 가로 화면: 채팅은 오른쪽 아래 기록 칸에서 (맨 위 채팅줄은 숨김) */
 @media (min-aspect-ratio: 5/4) { #topChat { display: none !important; } }
+/* 대화 기록 펼치기 */
+#topChat #histBtn { width: 28px; font-size: 13px; opacity: .75; }
+#topChat #histBtn.on { opacity: 1; transform: rotate(180deg); }
+#chatHist {
+  position: absolute; z-index: 60; max-height: 46%; overflow-y: auto;
+  padding: 6px 8px; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(15, 9, 6, .92); backdrop-filter: blur(4px); box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+#chatHist .dl { display: flex; align-items: flex-start; gap: 6px; padding: 4px 0; font-size: 13px; line-height: 1.35; }
+#chatHist .dl img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex: none; }
+#chatHist .dl b { flex: none; color: var(--gold); font-weight: 600; font-size: 12px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chatHist .dl span { flex: 1; min-width: 0; word-break: break-all; }
+#chatHist .dl.say span { color: var(--muted); font-style: italic; }
+#chatHist .empty { margin: 6px 2px; color: var(--muted); font-size: 12px; }
