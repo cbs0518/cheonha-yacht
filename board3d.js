@@ -670,9 +670,9 @@ export class Board {
     const dieMat = new CANNON.Material('die');
     const floorMat = new CANNON.Material('floor');
     const wallMat = new CANNON.Material('wall');
-    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, floorMat, { friction: 0.28, restitution: 0.45 }));
-    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, wallMat, { friction: 0.06, restitution: 0.68 }));
-    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, dieMat, { friction: 0.12, restitution: 0.55 }));
+    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, floorMat, { friction: 0.26, restitution: 0.56 }));
+    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, wallMat, { friction: 0.05, restitution: 0.8 }));
+    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, dieMat, { friction: 0.1, restitution: 0.66 }));
     const floor = new CANNON.Body({ mass: 0, material: floorMat, shape: new CANNON.Plane() });
     floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     w.addBody(floor);
@@ -891,27 +891,28 @@ export class Board {
       const A = cup.position.clone();
       const r0x = tilt.rotation.x;
       const r0z = tilt.rotation.z;
-      // 판 오른쪽 끝 위로 들어 올려, 입구가 판 쪽 아래를 향하도록 135도까지 기울여 쏟는다
+      // 화면 밖 오른쪽에서 왼쪽으로 휙 휘두르며 135도까지 뒤집어 탁 튕겨 낸다
       toC.set(-1, 0, 0);
-      const E = new THREE.Vector3(T.x1 - 0.2, CUP_FLOAT + 1.6, THREE.MathUtils.clamp(A.z, T.z0 + 1.6, T.z1 - 1.6));
+      const zz = THREE.MathUtils.clamp(A.z, T.z0 + 1.6, T.z1 - 1.6);
+      const S0 = new THREE.Vector3(T.x1 + 2.6, CUP_FLOAT + 2.0, zz);   // 오른쪽 바깥, 위
+      const E = new THREE.Vector3(T.x1 + 0.4, CUP_FLOAT + 2.5, zz);    // 판 오른쪽 끝 위
       const y0 = cup.rotation.y;
       const ry = Math.atan2(toC.x, toC.z);
       const ang = Math.PI * 0.75;
-      await this.tween(200, (t) => {
+      // 뒤로 젖히며 오른쪽 바깥으로 빼 둔다 (반동 준비)
+      await this.tween(170, (t) => {
         const e = ease(t);
-        cup.position.lerpVectors(A, E, e);
-        cup.position.y += Math.sin(t * Math.PI) * 0.25;
+        cup.position.lerpVectors(A, S0, e);
         cup.rotation.y = y0 + (ry - y0) * e;
-        tilt.rotation.x = r0x * (1 - e) + e * 0.25;   // 옮기면서 미리 살짝 기운다
+        tilt.rotation.x = r0x * (1 - e) - 0.35 * e;
         tilt.rotation.z = r0z * (1 - e);
       });
-      // 기울이는 동안 입구가 내려오는 만큼 함께 들어 준다 (끝에 살짝 멈칫)
-      await this.tween(230, (t) => {
-        const e = t < 0.85 ? ease(t / 0.85) * 1.04 : 1.04 - 0.04 * ((t - 0.85) / 0.15);
-        tilt.rotation.x = 0.25 + (ang - 0.25) * e;
-        cup.position.y = E.y + 1.0 * Math.min(1, e);
-        cup.position.x = E.x + 0.35 * Math.min(1, e);
-        this.slideToMouth(Math.min(1, e));
+      // 탁: 빠르게 왼쪽으로 휘두르며 뒤집는다
+      await this.tween(150, (t) => {
+        const e = t * t * (3 - 2 * t);
+        cup.position.lerpVectors(S0, E, e);
+        tilt.rotation.x = -0.35 + (ang + 0.35) * e;
+        this.slideToMouth(e);
       });
     }
     const m = this.mouth();
@@ -936,9 +937,9 @@ export class Board {
       b.quaternion.setFromEuler(rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3));
       // 위쪽에서 쏟아 앞(아래쪽)으로 구른다
       // 45도로 판 쪽을 향해
-      const sp = rnd(11, 14) * power;   // 힘 있게 쏟아져 찰지게 부딪히도록
+      const sp = rnd(13.5, 17) * power;   // 힘 있게 쏟아져 찰지게 부딪히도록
       const sw = rnd(-4.2, 4.2);   // 옆으로 넓게 퍼지도록
-      b.velocity.set(toC.x * sp + side.x * sw, -sp * rnd(0.9, 1.1), toC.z * sp + side.z * sw);
+      b.velocity.set(toC.x * sp + side.x * sw, -sp * rnd(0.45, 0.7), toC.z * sp + side.z * sw);   // 옆으로 탁 튕겨 나간다
       b.angularVelocity.set(rnd(-26, 26) * power, rnd(-26, 26) * power, rnd(-26, 26) * power);
       this.state[i] = 'tray';
       init.push({ p: [b.position.x, b.position.y, b.position.z], q: [b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], v: [b.velocity.x, b.velocity.y, b.velocity.z], w: [b.angularVelocity.x, b.angularVelocity.y, b.angularVelocity.z] });
@@ -1036,17 +1037,22 @@ export class Board {
   async settle(ids) {
     let t0 = performance.now();
     let kicks = 0;
+    const T0 = performance.now();
     for (;;) {
       await sleep(60);
+      // 처음엔 힘껏 튀다가, 1.3초쯤부터는 빨리 잦아들게 (탄성이 커도 오래 끌지 않게)
+      const el = performance.now() - T0;
+      const damp = el < 1300 ? 0.1 : Math.min(0.75, 0.1 + (el - 1300) / 1500);
+      for (const i of ids) { this.bodies[i].linearDamping = damp; this.bodies[i].angularDamping = damp; }
       const moving = ids.some((i) => {
         const b = this.bodies[i];
         return b.sleepState !== CANNON.Body.SLEEPING && (b.velocity.lengthSquared() > 0.03 || b.angularVelocity.lengthSquared() > 0.08);
       });
       // 오래 구르면(3.5초) 그냥 멈춘다 — 아래에서 반듯이 세우고 떼어 놓는다
-      if (moving && performance.now() - t0 < 3500) continue;
+      if (moving && performance.now() - t0 < (kicks ? 1800 : 3000)) continue;
       // 비스듬히 섰거나 다른 주사위 위에 올라탄 것은 두 번까지만 다시 친다
       const cocked = ids.filter((i) => this.topOf(this.bodies[i].quaternion).flat < 0.97 || this.bodies[i].position.y > 0.72);
-      if (!cocked.length || kicks >= 2) break;
+      if (!cocked.length || kicks >= 1) break;
       kicks++;
       t0 = performance.now();
       for (const i of cocked) {
@@ -1068,6 +1074,7 @@ export class Board {
       b.quaternion.set(best.x, best.y, best.z, best.w);
       b.position.y = D / 2;
       b.velocity.setZero(); b.angularVelocity.setZero();
+      b.linearDamping = 0.1; b.angularDamping = 0.1;
       b.sleep();
     }
     this.separate(ids);
