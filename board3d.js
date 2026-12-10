@@ -897,7 +897,7 @@ export class Board {
       const y0 = cup.rotation.y;
       const ry = Math.atan2(toC.x, toC.z);
       const ang = Math.PI * 0.75;
-      await this.tween(260, (t) => {
+      await this.tween(200, (t) => {
         const e = ease(t);
         cup.position.lerpVectors(A, E, e);
         cup.position.y += Math.sin(t * Math.PI) * 0.25;
@@ -906,7 +906,7 @@ export class Board {
         tilt.rotation.z = r0z * (1 - e);
       });
       // 기울이는 동안 입구가 내려오는 만큼 함께 들어 준다 (끝에 살짝 멈칫)
-      await this.tween(340, (t) => {
+      await this.tween(230, (t) => {
         const e = t < 0.85 ? ease(t / 0.85) * 1.04 : 1.04 - 0.04 * ((t - 0.85) / 0.15);
         tilt.rotation.x = 0.25 + (ang - 0.25) * e;
         cup.position.y = E.y + 1.0 * Math.min(1, e);
@@ -936,10 +936,10 @@ export class Board {
       b.quaternion.setFromEuler(rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3));
       // 위쪽에서 쏟아 앞(아래쪽)으로 구른다
       // 45도로 판 쪽을 향해
-      const sp = rnd(5.5, 7.5) * power;
+      const sp = rnd(9.5, 12.5) * power;   // 힘 있게 쏟아져 찰지게 부딪히도록
       const sw = rnd(-1.6, 1.6);
       b.velocity.set(toC.x * sp + side.x * sw, -sp * rnd(0.9, 1.1), toC.z * sp + side.z * sw);
-      b.angularVelocity.set(rnd(-18, 18) * power, rnd(-18, 18) * power, rnd(-18, 18) * power);
+      b.angularVelocity.set(rnd(-26, 26) * power, rnd(-26, 26) * power, rnd(-26, 26) * power);
       this.state[i] = 'tray';
       init.push({ p: [b.position.x, b.position.y, b.position.z], q: [b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], v: [b.velocity.x, b.velocity.y, b.velocity.z], w: [b.angularVelocity.x, b.angularVelocity.y, b.angularVelocity.z] });
     });
