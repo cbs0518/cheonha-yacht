@@ -22,6 +22,16 @@
         <div class="round"><b id="roundNo">1</b><span>/12 라운드</span></div>
         <div class="rolls"><span id="rollsLeft"></span><small id="rollsTxt"></small></div>
       </div>
+      <div class="menuwrap">
+          <button id="menuBtn" title="메뉴">⚙</button>
+          <div id="menuDrop" hidden>
+            <button data-m="chat" id="mChat" hidden>💬 채팅</button>
+            <button data-m="music" id="mMusic">♪ 배경 음악</button>
+            <button data-m="sound" id="mSound">🔊 효과음</button>
+            <button data-m="rules">📜 규칙</button>
+            <button data-m="home">🏠 처음으로</button>
+          </div>
+        </div>
       <div id="turnBox">
         <div class="tinfo"><b id="turnName"></b><small>의 차례</small></div>
         <button class="por" data-pid="" title="초상 크게 보기"><img alt=""></button>
@@ -31,31 +41,16 @@
       <form id="chatBar" hidden autocomplete="off"><input id="chatIn" maxlength="40" placeholder="한마디 (40자)" enterkeyhint="send"><button class="primary">보내기</button></form>
     </section>
 
-    <!-- 굴리기 -->
-    <section id="ctl">
-      <p id="ctlHint"></p>
-      <button id="rollBtn" class="primary">굴리기</button>
-    </section>
-
     <!-- 점수표: 맨 위 두 칸이 각 장수의 총점 -->
     <aside id="sheet">
       <div id="scoreHead">
         <div class="chip me" id="chip0"><button class="por" title="초상 크게 보기"><img alt=""></button><span class="cn"><b></b><small></small></span><span class="ct">0</span></div>
         <div class="chip ai" id="chip1"><button class="por" title="초상 크게 보기"><img alt=""></button><span class="cn"><b></b><small></small></span><span class="ct">0</span></div>
       </div>
-      <div id="sheetHead">
-        <span class="ttl">족보</span>
-        <span class="legend"><i class="me"></i><span id="lgMe">나</span><i class="ai"></i><span id="lgAI">상대</span></span>
-        <span class="tbtns">
-          <button id="chatBtn" title="채팅" hidden>💬</button>
-          <button id="musicBtn" title="배경 음악">♪</button>
-          <button id="soundBtn" title="효과음">🔊</button>
-          <button id="menuBtn" title="처음으로">☰</button>
-        </span>
+      <div id="cols">
+        <div class="col"><div class="colhead"><span>숫자</span><i class="me">나</i><i class="ai" data-opp>상대</i></div><div class="rows" id="upper"></div><div class="row2 sumrow" id="bonus"></div></div>
+        <div class="col"><div class="colhead"><span>족보</span><i class="me">나</i><i class="ai" data-opp>상대</i></div><div class="rows" id="lower"></div><div class="row2 sumrow" id="totalRow"></div></div>
       </div>
-      <div class="tiles" id="upper"></div>
-      <div id="bonus"></div>
-      <div class="tiles" id="lower"></div>
     </aside>
   </div>
 

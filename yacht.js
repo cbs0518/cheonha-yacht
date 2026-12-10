@@ -129,8 +129,8 @@ bgm.volume = 0.22;
 function musicSync() {
   if (settings.music && !document.hidden) bgm.play().catch(() => {});
   else bgm.pause();
-  $('#musicBtn').classList.toggle('off', !settings.music);
-  $('#soundBtn').classList.toggle('off', !settings.sound);
+  $('#mMusic').classList.toggle('off', !settings.music);
+  $('#mSound').classList.toggle('off', !settings.sound);
 }
 document.addEventListener('visibilitychange', musicSync);
 ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => { audioInit(); musicSync(); }, { once: false, passive: true }));
@@ -161,7 +161,7 @@ function newGame({ players, first, field, myIdx = 0, online = false }) {
     dice: [1, 1, 1, 1, 1],
     held: [false, false, false, false, false],
     rolls: 0,
-    busy: false,
+    busy: true,      // 선공 알림이 끝나고 차례가 시작될 때까지는 손대지 못한다
     pick: null,
   };
   inbox.length = 0;
@@ -174,10 +174,8 @@ function newGame({ players, first, field, myIdx = 0, online = false }) {
     chip.querySelector('.cn small').textContent = k === 0 ? '나' : p.kind === 'ai' ? '컴퓨터' : '상대';
     chip.querySelector('.por').dataset.pid = S.players.indexOf(p);
   });
-  $('#lgMe').textContent = '나';
-  $('#lgAI').textContent = opp().hero.name;
   S.players.forEach((p) => setPortrait(p, ''));
-  $('#chatBtn').hidden = !online;
+  $('#mChat').hidden = !online;
   $('#chatBar').hidden = true;
   render();
   run(token);
@@ -240,45 +238,40 @@ function render() {
   $('#turnName').textContent = label(p);
   tb.querySelector('.por').dataset.pid = S.cur;
   setImg(tb.querySelector('.por img'), porSrc(p));
-  // 굴리기
-  const btn = $('#rollBtn');
-  btn.disabled = !mine || S.busy || S.rolls >= 3 || S.held.every(Boolean) || !!board.drag;
-  btn.textContent = S.rolls === 0 ? '굴리기' : `다시 굴리기`;
-  $('#ctlHint').innerHTML = !mine ? `${esc(p.hero.name)}이(가) 굴리는 중…`
-    : S.busy ? '' : S.rolls === 0 ? '컵을 잡고 흔든 뒤 놓으면 던져집니다.'
-      : S.rolls < 3 ? '남길 주사위를 누르면 거치대에 꽂힙니다.'
-        : '점수표에서 기록할 족보를 고르세요.';
+  // 굴릴 수 있을 때는 컵 밑에 금빛 테두리
+  board.setCupReady(mine && !S.busy && S.rolls < 3 && !S.held.every(Boolean));
   renderSheet();
 }
 
-function tileHTML(c) {
+/** 점수표 한 줄: [한자·이름] [나] [상대] */
+function rowHTML(c) {
   const a = me();
   const b = opp();
   const mv = a.scores[c.k];
   const ov = b.scores[c.k];
-  let cls = 'tile';
+  let cls = 'row2';
   let mvH;
   if (mv !== undefined) { cls += ' done'; mvH = `<b class="mv${a.justK === c.k ? ' just' : ''}">${mv}</b>`; }
   else if (myTurn() && S.rolls > 0 && !S.busy) {
     const s = score(c.k, S.dice);
     cls += ` avail${s === 0 ? ' zero' : s > BASE[c.k] ? ' good' : ''}${S.pick === c.k ? ' pick' : ''}`;
     mvH = `<b class="mv">${s}</b>`;
-  } else mvH = '<b class="mv empty">–</b>';
+  } else mvH = '<b class="mv empty"></b>';
   let ovH;
   if (ov !== undefined) ovH = `<em class="ov${b.justK === c.k ? ' just' : ''}">${ov}</em>`;
   else if (b.pickK === c.k) { cls += ' aipick'; ovH = `<em class="ov">${score(c.k, S.dice)}</em>`; }
-  else ovH = '<em class="ov empty">–</em>';
-  return `<button class="${cls}" data-k="${c.k}"><i class="g">${c.han}</i><span class="nm"><b>${c.name}</b><small>${c.desc}</small></span><span class="vals">${mvH}${ovH}</span></button>`;
+  else ovH = '<em class="ov empty"></em>';
+  return `<button class="${cls}" data-k="${c.k}" title="${c.desc}"><span class="nm"><i class="g">${c.han}</i><b>${c.name}</b><small>${c.desc}</small></span>${mvH}${ovH}</button>`;
 }
 function renderSheet() {
-  $('#upper').innerHTML = UPPER.map(tileHTML).join('');
-  $('#lower').innerHTML = CATS.filter((c) => !c.face).map(tileHTML).join('');
-  const bar = (p, cls) => {
-    const u = upperSum(p);
-    return `<div class="bar ${cls}"><i style="width:${Math.min(100, (u / BONUS_AT) * 100)}%"></i></div><b class="${bonusOf(p) ? 'ok' : ''}">${bonusOf(p) ? `+${BONUS}` : `${u}/${BONUS_AT}`}</b>`;
-  };
-  $('#bonus').innerHTML = `<span>소계</span>${bar(me(), 'me')}${bar(opp(), 'ai')}<small>63↑ 보너스 +35</small>`;
-  $('#bonus').title = `일~육 소계 ${BONUS_AT}점 이상이면 보너스 +${BONUS}`;
+  $('#upper').innerHTML = UPPER.map(rowHTML).join('');
+  $('#lower').innerHTML = CATS.filter((c) => !c.face).map(rowHTML).join('');
+  const a = me();
+  const b = opp();
+  const sub = (p) => (bonusOf(p) ? `<b class="ok">+${BONUS}</b>` : `<b>${upperSum(p)}<small>/${BONUS_AT}</small></b>`);
+  $('#bonus').innerHTML = `<span class="nm"><b>소계</b><small>${BONUS_AT}점↑ 보너스 +${BONUS}</small></span><span class="mv">${sub(a)}</span><span class="ov">${sub(b)}</span>`;
+  $('#totalRow').innerHTML = `<span class="nm"><b>총점</b></span><b class="mv">${totalOf(a)}</b><em class="ov">${totalOf(b)}</em>`;
+  document.querySelectorAll('[data-opp]').forEach((el) => { el.textContent = b.hero.name; });
 }
 
 /* ───────── 진행 ───────── */
@@ -313,7 +306,7 @@ async function run(t) {
     else if (p.kind === 'remote') await remoteTurn(p, t);
     else await new Promise((r) => { humanResolve = r; });
     if (t !== token) return;
-    await sleep(700);
+    await sleep(250);   // 기록하면 바로 주사위를 거두고 다음 차례로
     S.cur = 1 - S.cur;
   }
   if (t === token) finish();
@@ -399,12 +392,8 @@ async function toggleHold(i) {
   S.busy = false;
   render();
 }
-$('#rollBtn').addEventListener('click', () => {
-  if (!myTurn() || S.busy || S.rolls >= 3 || S.held.every(Boolean) || board.drag) return;
-  rollDice();
-});
 async function onSheetClick(e) {
-  const td = e.target.closest('.tile.avail');
+  const td = e.target.closest('.row2.avail');
   if (!td || !myTurn() || S.busy) return;
   const k = td.dataset.k;
   if (S.pick !== k) { S.pick = k; play('click', { vol: 0.5 }); send({ t: 'pick', k }); renderSheet(); return; }
@@ -414,8 +403,7 @@ async function onSheetClick(e) {
   const r = humanResolve; humanResolve = null;
   if (r) r();
 }
-$('#upper').addEventListener('click', onSheetClick);
-$('#lower').addEventListener('click', onSheetClick);
+$('#cols').addEventListener('click', onSheetClick);
 
 /* ───────── AI ───────── */
 
@@ -774,8 +762,8 @@ function showRules(back) {
   $('#modalSheet').onclick = (e) => { if (e.target.closest('[data-act="back"]')) back(); };
 }
 
-$('#menuBtn').addEventListener('click', () => {
-  if (!S) return;
+/* ───────── 메뉴 (⚙ 하나로) ───────── */
+function confirmHome() {
   openModal(`
     <h2>처음으로 돌아갈까요?</h2>
     <p class="sub">지금 판은 사라집니다${S.online ? ' (방에서도 나갑니다)' : ''}.</p>
@@ -785,6 +773,19 @@ $('#menuBtn').addEventListener('click', () => {
     if (!a) return;
     if (a.dataset.act === 'home2') { leaveRoom(); showStart(); } else closeModal();
   };
+}
+$('#menuBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#menuDrop').hidden = !$('#menuDrop').hidden; });
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menuwrap')) $('#menuDrop').hidden = true; });
+$('#menuDrop').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-m]');
+  if (!b) return;
+  const m = b.dataset.m;
+  if (m === 'music') { settings.music = !settings.music; saveSettings(); musicSync(); return; }
+  if (m === 'sound') { settings.sound = !settings.sound; saveSettings(); musicSync(); return; }
+  $('#menuDrop').hidden = true;
+  if (m === 'chat') { const bar = $('#chatBar'); bar.hidden = !bar.hidden; if (!bar.hidden) $('#chatIn').focus(); }
+  if (m === 'rules') showRules(() => closeModal());
+  if (m === 'home' && S) confirmHome();
 });
 /* ───────── 채팅 (온라인) ───────── */
 function showChat(p, text) {
@@ -801,11 +802,6 @@ function showChat(p, text) {
   setTimeout(() => { row.classList.add('out'); setTimeout(() => row.remove(), 400); }, 5000);
   if (p !== me()) play('click', { vol: 0.6, rate: 1.6 });
 }
-$('#chatBtn').addEventListener('click', () => {
-  const bar = $('#chatBar');
-  bar.hidden = !bar.hidden;
-  if (!bar.hidden) $('#chatIn').focus();
-});
 $('#chatBar').addEventListener('submit', (e) => {
   e.preventDefault();
   const inp = $('#chatIn');
@@ -817,11 +813,10 @@ $('#chatBar').addEventListener('submit', (e) => {
   $('#chatBar').hidden = true;
 });
 
-$('#musicBtn').addEventListener('click', () => { settings.music = !settings.music; saveSettings(); musicSync(); });
-$('#soundBtn').addEventListener('click', () => { settings.sound = !settings.sound; saveSettings(); musicSync(); });
 
 board = new Board($('#tray'), { onDieClick: (i) => toggleHold(i), sound: boardSound });
 board.canGrab = () => myTurn() && !S.busy && S.rolls < 3 && !S.held.every(Boolean);
+board.canHold = () => myTurn() && !S.busy && S.rolls > 0 && S.rolls < 3;
 board.onThrow = (vel) => { if (myTurn()) rollDice(vel); };
 board.onSpawn = (ids, init) => { if (myTurn()) send({ t: 'throw', ids, init }); };
 document.body.style.setProperty('--field', `url("./bg/${FIELDS[rand(FIELDS.length)]}.jpg")`);
