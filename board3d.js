@@ -811,14 +811,14 @@ export class Board {
       const A = cup.position.clone();
       const r0x = tilt.rotation.x;
       const r0z = tilt.rotation.z;
-      // 컵 자리에서 판 왼쪽을 향해 약 60도 기울여 쏟는다
-      toC = new THREE.Vector3(T.x0 + 2 - A.x, 0, -0.2 - A.z);
-      if (toC.lengthSq() < 1) toC.set(-1, 0, 0);
-      toC.normalize();
+      // 판 오른쪽 끝으로 옮겨 판 쪽(왼쪽)으로 45도 기울여 쏟는다
+      toC.set(-1, 0, 0);
+      const E = new THREE.Vector3(T.x1 - 0.5, CUP_FLOAT + 1.0, THREE.MathUtils.clamp(A.z, T.z0 + 1.6, T.z1 - 1.6));
       const y0 = cup.rotation.y;
       const ry = Math.atan2(toC.x, toC.z);
-      const ang = rnd(0.98, 1.1);
-      await this.tween(150, (t) => { const e = ease(t); cup.position.set(A.x, A.y + e * 0.6, A.z); cup.rotation.y = y0 + (ry - y0) * e; tilt.rotation.x = r0x * (1 - e); tilt.rotation.z = r0z * (1 - e); });
+      const ang = Math.PI / 4;
+      await this.tween(220, (t) => { const e = ease(t); cup.position.lerpVectors(A, E, e); cup.position.y += Math.sin(t * Math.PI) * 0.3; cup.rotation.y = y0 + (ry - y0) * e; tilt.rotation.x = r0x * (1 - e); tilt.rotation.z = r0z * (1 - e); });
+      A.copy(E); A.y -= 0.6;
       await this.tween(220, (t) => {
         const e = ease(t);
         tilt.rotation.x = e * ang;
@@ -847,10 +847,10 @@ export class Board {
       b.position.set(px, Math.max(1.4, m.y - 0.4) + oy, pz);
       b.quaternion.setFromEuler(rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3));
       // 위쪽에서 쏟아 앞(아래쪽)으로 구른다
-      // 비스듬히(약 60도) 쏟는 방향으로
-      const sp = rnd(6, 8) * power;
+      // 45도로 판 쪽을 향해
+      const sp = rnd(5.5, 7.5) * power;
       const sw = rnd(-1.6, 1.6);
-      b.velocity.set(toC.x * sp + side.x * sw + drift.x * 0.3, -sp * rnd(0.75, 1.1), toC.z * sp + side.z * sw + drift.z * 0.3);
+      b.velocity.set(toC.x * sp + side.x * sw, -sp * rnd(0.9, 1.1), toC.z * sp + side.z * sw);
       b.angularVelocity.set(rnd(-18, 18) * power, rnd(-18, 18) * power, rnd(-18, 18) * power);
       this.state[i] = 'tray';
       init.push({ p: [b.position.x, b.position.y, b.position.z], q: [b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], v: [b.velocity.x, b.velocity.y, b.velocity.z], w: [b.angularVelocity.x, b.angularVelocity.y, b.angularVelocity.z] });
@@ -1035,11 +1035,11 @@ export class Board {
   moveDrag(p) {
     const d = this.drag;
     const now = performance.now();
-    // 판 위에서 손을 따라 흔든다 (벽·주사위보다 높이)
+    // 손을 그대로 따라 자유롭게 흔든다 (벽·주사위보다 높이, 화면 밖으로 멀리 나가지만 않게)
     const target = new THREE.Vector3(
-      THREE.MathUtils.clamp(p.x, TRAY.x0 + 1.4, TRAY.x1 - 1.4),
-      CUP_FLOAT + 0.5,
-      THREE.MathUtils.clamp(p.z, TRAY.z0 + 1.2, 0.2));
+      THREE.MathUtils.clamp(p.x, TRAY.x0 - 3, TRAY.x1 + 3),
+      CUP_FLOAT + 0.9,
+      THREE.MathUtils.clamp(p.z, TRAY.z0 - 2, TRAY.z1 + 2));
     const prev = d.samples[d.samples.length - 1];
     const dt = Math.max(1, now - prev.t) / 1000;
     const v = target.clone().sub(prev.p).divideScalar(dt);
@@ -1048,8 +1048,8 @@ export class Board {
     while (d.samples.length > 2 && now - d.samples[0].t > 120) d.samples.shift();
     this.cup.position.copy(target);
     // 움직이는 방향으로 기울고, 갑자기 방향이 바뀌면 달그락
-    this.cupTilt.rotation.x = THREE.MathUtils.clamp(-v.z * 0.03, -0.35, 0.35);
-    this.cupTilt.rotation.z = THREE.MathUtils.clamp(v.x * 0.03, -0.35, 0.35);
+    this.cupTilt.rotation.x = THREE.MathUtils.clamp(-v.z * 0.03, -0.5, 0.5);
+    this.cupTilt.rotation.z = THREE.MathUtils.clamp(v.x * 0.03, -0.5, 0.5);
     this.cup.rotation.y = 0;
     const jerk = v.clone().sub(d.lastV).length();
     if (jerk > 9 && now - d.lastRattle > 55) { d.lastRattle = now; this.sound('rattle', Math.min(1, jerk / 40)); this.rattleCup(Math.min(0.14, jerk / 300)); }
