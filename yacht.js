@@ -180,6 +180,10 @@ function newGame({ players, first, field, myIdx = 0, online = false }) {
   });
   S.players.forEach((p) => setPortrait(p, ''));
   $('#mChat').hidden = !online;
+  $('#dockLog').innerHTML = '';
+  $('#dockForm').hidden = !online;
+  document.body.dataset.descAuto = '1';
+  requestAnimationFrame(fitDesc);
   $('#chatBar').hidden = true;
   render();
   run(token);
@@ -204,7 +208,21 @@ function mood(p, emo, ms = 1800) {
   clearTimeout(moodTimers.get(p));
   moodTimers.set(p, setTimeout(() => S && S.players.includes(p) && setPortrait(p, ''), ms));
 }
+/* 남는 자리(가로 화면 점수표 아래)의 채팅·대사 기록 */
+function dockLog(p, text, kind = 'say') {
+  const log = $('#dockLog');
+  if (!log || !p) return;
+  const row = document.createElement('div');
+  row.className = `dl ${kind} ${p === me() ? 'me' : 'ai'}`;
+  row.innerHTML = `<img src="./portraits/${p.hero.id}.jpg" alt=""><b></b><span></span>`;
+  row.querySelector('b').textContent = label(p);
+  row.querySelector('span').textContent = text;
+  log.appendChild(row);
+  while (log.children.length > 60) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
 function say(p, text, ms = 1800) {
+  dockLog(p, text, 'say');
   const b = $('#turnBox .bubble');
   b.textContent = p === cur() ? text : `${p.hero.name}: ${text}`;
   b.hidden = false;
@@ -267,8 +285,9 @@ function rowHTML(c) {
 function renderSheet() {
   $('#upper').innerHTML = UPPER.map(rowHTML).join('');
   $('#lower').innerHTML = CATS.filter((c) => !c.face).map(rowHTML).join('');
-  const sub = (p) => `<span class="${ownCls(p)}">${bonusOf(p) ? `<b class="ok">+${BONUS}</b>` : `<b>${upperSum(p)}<small>/${BONUS_AT}</small></b>`}</span>`;
-  $('#bonus').innerHTML = `<span class="nm"><b>소계</b><small>${BONUS_AT}점↑ 보너스 +${BONUS}</small></span>${sides().map(sub).join('')}`;
+  // 칸에는 합계만 (좁은 칸에서 "/63" 이 줄을 깨뜨린다), 보너스를 받으면 금빛
+  const sub = (p) => `<span class="${ownCls(p)}${bonusOf(p) ? ' ok' : ''}" title="${bonusOf(p) ? `보너스 +${BONUS}` : `${BONUS_AT}점까지 ${BONUS_AT - upperSum(p)}`}">${upperSum(p)}</span>`;
+  $('#bonus').innerHTML = `<span class="nm"><b>소계</b><em class="need">${BONUS_AT}↑ +${BONUS}</em></span>${sides().map(sub).join('')}`;
   $('#totalRow').innerHTML = `<span class="nm"><b>총점</b></span>${sides().map((p) => `<b class="${ownCls(p)}">${totalOf(p)}</b>`).join('')}`;
   document.querySelectorAll('.colhead').forEach((h) => {
     h.innerHTML = `<span>${h.dataset.t}<button type="button" class="qbtn" title="족보 설명">?</button></span>${sides().map((p) => `<i class="${p === me() ? 'me' : 'ai'}">${p === me() ? '나' : esc(p.hero.name)}</i>`).join('')}`;
@@ -415,6 +434,23 @@ $('#cols').addEventListener('click', (e) => {
   document.body.classList.toggle('showdesc');
   play('click', { vol: 0.4 });
 });
+/* 족보 설명: 자리가 있으면 늘 켜 두고, 모자랄 때만 ? 로 펼친다 */
+function fitDesc() {
+  const b = document.body;
+  if (!S) return;
+  const had = b.classList.contains('showdesc');
+  b.classList.add('showdesc');
+  const sheet = $('#sheet');
+  const portrait = innerWidth / innerHeight < 1.25;
+  const ok = portrait
+    ? $('#stage').getBoundingClientRect().height >= innerHeight * 0.35
+    : sheet.scrollHeight <= sheet.clientHeight + 2;
+  b.classList.toggle('descauto', ok);
+  if (!ok && !had) b.classList.remove('showdesc');
+  if (!ok && had && b.dataset.descAuto === '1') b.classList.remove('showdesc');
+  b.dataset.descAuto = ok ? '1' : '';
+}
+addEventListener('resize', () => requestAnimationFrame(fitDesc));
 
 /* ───────── AI ───────── */
 
@@ -801,6 +837,7 @@ $('#menuDrop').addEventListener('click', (e) => {
 /* ───────── 채팅 (온라인) ───────── */
 function showChat(p, text) {
   if (!text.trim()) return;
+  dockLog(p, text, 'chat');
   // 판 오른쪽, 차례 초상 아래에 보낸 사람 초상 + 왼쪽으로 펼쳐지는 말풍선
   let feed = $('#chatFeed');
   if (!feed) { feed = document.createElement('div'); feed.id = 'chatFeed'; $('#stage').appendChild(feed); }
@@ -813,6 +850,17 @@ function showChat(p, text) {
   setTimeout(() => { row.classList.add('out'); setTimeout(() => row.remove(), 400); }, 5000);
   if (p !== me()) play('click', { vol: 0.6, rate: 1.6 });
 }
+$('#dockForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = $('#dockIn');
+  const text = inp.value.trim().slice(0, 40);
+  if (!text || !S || !S.online) return;
+  send({ t: 'chat', text });
+  showChat(me(), text);
+  inp.value = '';
+});
+// 남는 자리가 너무 작으면 숨긴다
+new ResizeObserver(() => { const d = $('#dock'); d.classList.toggle('tight', d.clientHeight < 70); }).observe($('#dock'));
 $('#chatBar').addEventListener('submit', (e) => {
   e.preventDefault();
   const inp = $('#chatIn');

@@ -656,3 +656,38 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .row2 .nm small { display: block !important; flex-basis: 100%; padding-left: 22px; }
   .row2 { height: auto; min-height: var(--rowH); padding: 3px 0; }
 }
+/* 소계 줄: 숫자만, 기준은 이름 옆에 작게 */
+#bonus .mv, #bonus .ov { font-size: 15px; font-weight: 900; }
+#bonus .ok { color: #ffe39a !important; text-shadow: 0 0 8px rgba(255, 200, 100, .7); }
+#bonus .nm { gap: 4px; }
+#bonus .need { font-style: normal; font-size: 10px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 380px) { #bonus .need { display: none; } }
+/* 설명이 늘 들어갈 자리면 ? 는 숨긴다 */
+.descauto .qbtn { display: none; }
+
+/* ───────── 남는 자리 채팅 (가로 화면 점수표 아래) ───────── */
+#dock { display: none; }
+@media (min-aspect-ratio: 5/4) {
+  #sheet { overflow: auto; }
+  #cols { flex: none; }
+  #dock {
+    display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; gap: 4px;
+    border-radius: 10px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 230, 190, .08); padding: 4px;
+  }
+  #dock.tight #dockLog { display: none; }
+  #dock.tight { flex: none; background: none; border: 0; padding: 0; }
+  #dock.tight:not(:has(#dockForm:not([hidden]))) { display: none; }
+}
+#dockLog { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 2px; scrollbar-width: thin; }
+.dl { display: grid; grid-template-columns: 20px auto 1fr; align-items: center; gap: 5px; font-size: 12.5px; line-height: 1.3; }
+.dl img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+.dl b { font-size: 11.5px; white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.dl.me b { color: var(--me); }
+.dl.ai b { color: var(--ai); }
+.dl span { min-width: 0; overflow-wrap: anywhere; color: #f3e6cf; }
+.dl.say span { color: var(--muted); font-style: italic; }
+#dockForm { display: flex; gap: 4px; }
+#dockForm[hidden] { display: none; }
+#dockForm input { flex: 1; min-width: 0; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, .4); color: #fff; padding: 0 8px; font-size: 13px; -webkit-user-select: text; user-select: text; }
+#dockForm .primary { min-width: 0; height: 32px; padding: 0 12px; font-size: 13px; }
+#dockLog:empty::before { content: '장수들의 말과 채팅이 여기에 남습니다'; margin: auto; font-size: 11.5px; color: var(--muted); opacity: .7; }
