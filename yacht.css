@@ -736,3 +736,5 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #dock.tight, #dock.tight:not(:has(#dockForm:not([hidden]))) { display: flex !important; flex: 1 1 0 !important; background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 230, 190, .08); padding: 4px; }
   #dock.tight #dockLog { display: flex !important; }
 }
+/* 가로 화면: 채팅은 오른쪽 아래 기록 칸에서 (맨 위 채팅줄은 숨김) */
+@media (min-aspect-ratio: 5/4) { #topChat { display: none !important; } }

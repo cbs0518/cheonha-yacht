@@ -182,7 +182,7 @@ function newGame({ players, first, field, myIdx = 0, online = false }) {
   $('#mChat').hidden = true;
   $('#dockLog').innerHTML = '';
   requestAnimationFrame(layoutTopChat);
-  $('#dockForm').hidden = true;
+  $('#dockForm').hidden = false;
   document.body.dataset.descAuto = '1';
   requestAnimationFrame(fitDesc);
   $('#chatBar').hidden = true;
@@ -857,7 +857,7 @@ function layoutTopChat() {
   const l = $('#roundBox').getBoundingClientRect();
   const r = $('#turnBox').getBoundingClientRect();
   const tc = $('#topChat');
-  tc.style.left = `${Math.round(l.right - st.left + 8)}px`;
+  tc.style.left = `${Math.round(l.right - st.left + 26)}px`;
   tc.style.right = `${Math.round(st.right - r.left + 8)}px`;
   tc.style.top = `${Math.round(l.top - st.top + (l.height - tc.offsetHeight) / 2)}px`;
 }
@@ -877,10 +877,11 @@ $('#dockForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const inp = $('#dockIn');
   const text = inp.value.trim().slice(0, 40);
-  if (!text || !S || !S.online) return;
-  send({ t: 'chat', text });
+  if (!text || !S) return;
+  if (S.online) send({ t: 'chat', text });
   showChat(me(), text);
   inp.value = '';
+  if (matchMedia('(pointer: coarse)').matches) inp.blur(); else inp.focus();
 });
 // 남는 자리가 너무 작으면 숨긴다
 new ResizeObserver(() => { const d = $('#dock'); d.classList.toggle('tight', d.clientHeight < 70); }).observe($('#dock'));
