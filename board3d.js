@@ -267,8 +267,11 @@ export class Board {
     this.insetTop = wide ? Math.min(34, h * 0.07) : Math.min(26, h * 0.06);
     // 컵은 쓸 때만 판 뒤쪽 오른편 모서리로 들어온다
     // 컵은 판 위 공중에 떠서 들어온다
-    this.cupHome.set(TRAY.x1 - 2.1, CUP_FLOAT, TRAY.z0 + 1.6);
-    this.cupAway.set(TRAY.x1 + 11, CUP_FLOAT, TRAY.z0 + 1.1);
+    // 컵은 판 바깥 한자리에 고정: 가로 화면은 오른쪽, 세로 화면은 뒤쪽 오른편 (좌우 폭이 모자라서)
+    if (wide) this.cupHome.set(TRAY.x1 + 1.95, CUP_FLOAT, -0.3);
+    else this.cupHome.set(TRAY.x1 - 1.5, CUP_FLOAT, TRAY.z0 - 2.0);
+    this.cupAway.copy(this.cupHome);
+    this.cupIn = true;
     if (!this.cupBusy && !this.cupMove) { this.cup.position.copy(this.cupIn ? this.cupHome : this.cupAway); this.aimCup(); }
 
     const cam = this.camera;
@@ -283,7 +286,7 @@ export class Board {
     // 컵이 들어왔을 때도 잘리지 않게 컵 윗부분까지 화면에 넣는다
     const cr = 1.05 * CUP_S;
     for (const a of [0, 1.57, 3.14, 4.71]) pts.push(new THREE.Vector3(this.cupHome.x + Math.cos(a) * cr, CUP_FLOAT + 2.25 * CUP_H + 0.2, this.cupHome.z + Math.sin(a) * cr));
-    const target = new THREE.Box3().setFromPoints(pts.slice(0, 8)).getCenter(new THREE.Vector3());
+    const target = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
     target.y = 0.3;
     const span = () => {
       let mnX = 9, mxX = -9, mnY = 9, mxY = -9;
@@ -535,6 +538,8 @@ export class Board {
   /** 굴릴 수 있으면 컵을 들여오고, 아니면 잠시 뒤 화면 밖으로 */
   updateCup() {
     clearTimeout(this.cupT);
+    return; // 컵은 늘 제자리 (아래는 예전 들고 나기)
+    // eslint-disable-next-line no-unreachable
     if (this.cupBusy || this.drag) return;
     if (this.wantCup && !this.cupIn) this.slideCup(true);
     else if (!this.wantCup && this.cupIn) this.cupT = setTimeout(() => { if (!this.wantCup && !this.cupBusy && !this.drag) this.slideCup(false); }, 450);
@@ -557,8 +562,7 @@ export class Board {
   }
   async cupInNow() {
     clearTimeout(this.cupT);
-    if (!this.cupIn) await this.slideCup(true);
-    else if (this.cupMove) await this.cupMove;
+    if (this.cupMove) await this.cupMove;
   }
   /** 컵의 앞(+z 로컬)이 판 가운데를 보게 */
   aimCup() {
@@ -766,8 +770,8 @@ export class Board {
       const sp = flick.length();
       const fromCup = new THREE.Vector3(center.x - cup.position.x, 0, center.z - cup.position.z).normalize();
       // 너무 약하게 놓으면 판 쪽으로, 세게 휘두르면 그 방향으로
-      toC = sp > 4 ? flick.clone().normalize().lerp(fromCup, 0.35).normalize() : fromCup;
-      power = THREE.MathUtils.clamp(sp / 14, 0.75, 1.6);
+      toC = fromCup;
+      power = THREE.MathUtils.clamp(0.75 + sp / 30, 0.8, 1.45);
       const ry = Math.atan2(toC.x, toC.z);
       const r0x = tilt.rotation.x;
       const r0z = tilt.rotation.z;
@@ -848,15 +852,11 @@ export class Board {
     const ryHome = Math.atan2(0 - home.x, -0.2 - home.z);
     // 쏟고 나면 컵은 위로 들려 화면 밖으로 빠진다 (구르는 주사위가 컵을 뚫고 지나가지 않게).
     // 주사위가 다 멈추고 다시 굴릴 수 있으면 그때 들어온다.
-    const away = this.cupAway.clone();
-    this.cupIn = false;
-    const back = this.tween(520, (t) => {
+    const back = this.tween(420, (t) => {
       const e = ease(t);
       tilt.rotation.x = 1.9 * (1 - e);
-      cup.rotation.y = ry0 + (ryHome - ry0) * e;
-      cup.position.lerpVectors(startP, away, e);
-      cup.position.y += Math.sin(Math.min(1, t * 1.2) * Math.PI) * 2.2;
-    }).then(() => { cup.position.copy(this.cupAway); this.aimCup(); });
+      cup.position.lerpVectors(startP, home, e);
+    }).then(() => { cup.position.copy(this.cupHome); this.aimCup(); });
     await this.settle(ids);
     await back;
     this.cupBusy = false;
@@ -1007,8 +1007,12 @@ export class Board {
   moveDrag(p) {
     const d = this.drag;
     const now = performance.now();
-    // 판 벽에 걸리지 않게 높이 들고 다닌다
-    const target = new THREE.Vector3(THREE.MathUtils.clamp(p.x, TRAY.x0, TRAY.x1), CUP_FLOAT + 0.8, THREE.MathUtils.clamp(p.z, TRAY.z0, TRAY.z1));
+    // 제자리에서 흔들기만: 손 움직임을 조금(0.8 이내)만 따라간다
+    const off = new THREE.Vector3(p.x - d.start.x, 0, p.z - d.start.z);
+    if (off.length() > 0.8) off.setLength(0.8 + (off.length() - 0.8) * 0.15);
+    if (off.length() > 1.1) off.setLength(1.1);
+    const target = this.cupHome.clone().add(off);
+    target.y = this.cupHome.y + 0.5;
     const prev = d.samples[d.samples.length - 1];
     const dt = Math.max(1, now - prev.t) / 1000;
     const v = target.clone().sub(prev.p).divideScalar(dt);
@@ -1023,6 +1027,8 @@ export class Board {
     const jerk = v.clone().sub(d.lastV).length();
     if (jerk > 9 && now - d.lastRattle > 55) { d.lastRattle = now; this.sound('rattle', Math.min(1, jerk / 40)); this.rattleCup(Math.min(0.14, jerk / 300)); }
     d.lastV.copy(v);
+    d.shake = (d.shake || 0) + Math.min(jerk, 60) * dt;   // 얼마나 흔들었나
+    d.peak = Math.max(d.peak || 0, v.length());
     this.dirty = true;
   }
   endDrag() {
@@ -1031,12 +1037,8 @@ export class Board {
     this.tweens--;
     // 거의 움직이지 않고 놓았으면(톡 누르기) 알아서 흔들어 던진다
     if (d.moved < 0.8) { this.cupBusy = false; this.cupTilt.rotation.set(0, 0, 0); this.cup.position.copy(this.cupHome); this.aimCup(); this.onThrow(null); return; }
-    const a = d.samples[0];
-    const b = d.samples[d.samples.length - 1];
-    const dt = Math.max(16, b.t - a.t) / 1000;
-    const vel = b.p.clone().sub(a.p).divideScalar(dt);
-    vel.y = 0;
-    this.onThrow(vel);
+    // 흔든 만큼 세게 쏟는다 (방향은 늘 판 가운데)
+    this.onThrow(new THREE.Vector3(Math.min(20, (d.peak || 0) * 0.5 + (d.shake || 0) * 0.8), 0, 0));
   }
 
   /** 판의 주사위를 거치대 홈에 꽂는다 */

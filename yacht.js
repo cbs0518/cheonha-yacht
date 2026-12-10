@@ -870,7 +870,8 @@ $('#topChat').addEventListener('submit', (e) => {
   if (S.online) send({ t: 'chat', text });
   showChat(me(), text);
   inp.value = '';
-  inp.blur();
+  // PC 는 계속 이어 칠 수 있게 커서를 둔다, 휴대폰만 키보드를 내린다
+  if (matchMedia('(pointer: coarse)').matches) inp.blur(); else inp.focus();
 });
 $('#dockForm').addEventListener('submit', (e) => {
   e.preventDefault();
