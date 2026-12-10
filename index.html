@@ -44,12 +44,13 @@
     <!-- 점수표: 맨 위 두 칸이 각 장수의 총점 -->
     <aside id="sheet">
       <div id="scoreHead">
-        <div class="chip me" id="chip0"><button class="por" title="초상 크게 보기"><img alt=""></button><span class="cn"><b></b><small></small></span><span class="ct">0</span></div>
-        <div class="chip ai" id="chip1"><button class="por" title="초상 크게 보기"><img alt=""></button><span class="cn"><b></b><small></small></span><span class="ct">0</span></div>
+        <div class="chip me" id="chip0"><button class="por" title="초상 크게 보기"><img alt=""></button><span class="cn"><b></b><small></small></span></div>
+        <span class="vs">VS</span>
+        <div class="chip ai" id="chip1"><span class="cn"><b></b><small></small></span><button class="por" title="초상 크게 보기"><img alt=""></button></div>
       </div>
       <div id="cols">
-        <div class="col"><div class="colhead"><span>숫자</span><i class="me">나</i><i class="ai" data-opp>상대</i></div><div class="rows" id="upper"></div><div class="row2 sumrow" id="bonus"></div></div>
-        <div class="col"><div class="colhead"><span>족보</span><i class="me">나</i><i class="ai" data-opp>상대</i></div><div class="rows" id="lower"></div><div class="row2 sumrow" id="totalRow"></div></div>
+        <div class="col"><div class="colhead" data-t="숫자"></div><div class="rows" id="upper"></div><div class="row2 sumrow" id="bonus"></div></div>
+        <div class="col"><div class="colhead" data-t="족보"></div><div class="rows" id="lower"></div><div class="row2 sumrow" id="totalRow"></div></div>
       </div>
     </aside>
   </div>

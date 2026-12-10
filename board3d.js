@@ -13,6 +13,7 @@ const RACK = { z: 3.75, w: 10.0, d: 1.45, h: 0.5, hole: 1.14, floor: 0.1 };
 const SLOT_X = [-3.4, -1.7, 0, 1.7, 3.4];
 const CUP_S = 1.32;   // 컵 굵기 배율 (주사위 다섯 개가 들어가게)
 const CUP_H = 1.12;   // 컵 높이 배율
+const CUP_FLOAT = 2.3; // 판 위에 떠 있는 높이
 const DIE_IN_CUP = 0.86;
 // 컵 안에서 주사위가 놓이는 자리 (컵 기준 좌표, 아래 셋 + 위 둘)
 const CUP_SPOTS = [[-0.42, 0.5, -0.3], [0.44, 0.5, -0.22], [0.02, 0.5, 0.46], [-0.2, 1.36, 0.12], [0.32, 1.38, -0.05]];
@@ -115,6 +116,9 @@ export class Board {
     this.simulating = false;
     this.dirty = true;
     this.cupHome = new THREE.Vector3(6.3, 0, -1.6);
+    this.cupAway = new THREE.Vector3(16, 0, -1.6);   // 안 쓸 때는 화면 밖
+    this.cupIn = false;
+    this.wantCup = false;
 
     const small = Math.min(innerWidth, innerHeight) < 600;
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -221,6 +225,12 @@ export class Board {
         this.syncFromPhysics();
         this.dirty = true;
       }
+      if (this.cupRing.visible) { this.cupRing.position.x = this.cup.position.x; this.cupRing.position.z = this.cup.position.z; }
+      if (this.cupIn && !this.cupBusy && !this.drag && !this.cupMove) {
+        this.cup.position.y = this.cupHome.y + Math.sin(now / 520) * 0.12;
+        this.cupTilt.rotation.z = Math.sin(now / 830) * 0.03;
+        this.dirty = true;
+      }
       // 마우스를 올린 주사위의 네모 테두리가 커졌다 작아졌다
       if (this.lock && this.lock.visible) {
         const k = 1 + 0.09 * Math.sin(now / 140);
@@ -244,10 +254,13 @@ export class Board {
     const aspect = w / h;
     // 가로로 넓은 화면: 컵은 판 오른쪽 옆 / 세로 화면: 판 뒤쪽 오른편
     const wide = aspect > 1.3;
-    // 판 위에 겹친 라운드·차례 칸 높이만큼 위를 비운다 (가로로 넓으면 컵 옆이라 덜 비운다)
+    // 판 위에 겹친 라운드·차례 칸 높이만큼 위를 비운다
     this.insetTop = wide ? Math.min(34, h * 0.07) : Math.min(26, h * 0.06);
-    this.cupHome.set(wide ? 6.4 : 3.2, 0, wide ? -1.2 : -4.6);
-    if (!this.cupBusy) { this.cup.position.copy(this.cupHome); this.aimCup(); }
+    // 컵은 쓸 때만 판 뒤쪽 오른편 모서리로 들어온다
+    // 컵은 판 위 공중에 떠서 들어온다
+    this.cupHome.set(TRAY.x1 - 1.3, CUP_FLOAT, TRAY.z0 + 1.1);
+    this.cupAway.set(TRAY.x1 + 11, CUP_FLOAT, TRAY.z0 + 1.1);
+    if (!this.cupBusy && !this.cupMove) { this.cup.position.copy(this.cupIn ? this.cupHome : this.cupAway); this.aimCup(); }
 
     const cam = this.camera;
     cam.aspect = aspect;
@@ -258,8 +271,6 @@ export class Board {
     for (const x of [TRAY.x0 - TRAY.frame, TRAY.x1 + TRAY.frame]) {
       for (const z of [TRAY.z0 - TRAY.frame, RACK.z + RACK.d / 2]) for (const y of [0, TRAY.wall]) pts.push(new THREE.Vector3(x, y, z));
     }
-    const cp = this.cupHome;
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pts.push(new THREE.Vector3(cp.x + dx * 1.35, 2.6, cp.z + dz * 1.35), new THREE.Vector3(cp.x + dx * 1.35, 0, cp.z + dz * 1.35));
     const target = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
     target.y = 0.3;
     const span = () => {
@@ -454,7 +465,7 @@ export class Board {
     this.cupTilt.add(g);
     this.cup = new THREE.Group();
     this.cup.add(this.cupTilt);
-    this.cup.add(this.cupRing);
+    this.scene.add(this.cupRing);
     this.scene.add(this.cup);
   }
   /** 마우스를 올린 주사위 위에 자물쇠(잠그기/풀기)를 띄운다 */
@@ -506,9 +517,37 @@ export class Board {
   }
 
   setCupReady(on) {
-    if (this.cupRing.visible === on) return;
-    this.cupRing.visible = on;
-    this.dirty = true;
+    this.wantCup = on;
+    if (this.cupRing.visible !== on) { this.cupRing.visible = on; this.dirty = true; }
+    this.updateCup();
+  }
+  /** 굴릴 수 있으면 컵을 들여오고, 아니면 잠시 뒤 화면 밖으로 */
+  updateCup() {
+    clearTimeout(this.cupT);
+    if (this.cupBusy || this.drag) return;
+    if (this.wantCup && !this.cupIn) this.slideCup(true);
+    else if (!this.wantCup && this.cupIn) this.cupT = setTimeout(() => { if (!this.wantCup && !this.cupBusy && !this.drag) this.slideCup(false); }, 450);
+  }
+  slideCup(inn) {
+    this.cupIn = inn;
+    const from = this.cup.position.clone();
+    const to = inn ? this.cupHome : this.cupAway;
+    const prev = this.cupMove || Promise.resolve();
+    const mv = prev.then(() => this.tween(inn ? 420 : 360, (t) => {
+      const e = ease(t);
+      this.cup.position.lerpVectors(from, to, e);
+      this.cup.position.y += Math.sin(t * Math.PI) * 0.6;
+      this.cupTilt.rotation.z = (inn ? 1 - e : e) * (inn ? -0.25 : 0.25) * Math.sin(t * Math.PI);
+      this.aimCup();
+    })).then(() => { this.cup.position.copy(to); this.cupTilt.rotation.z = 0; this.aimCup(); if (this.cupMove === mv) this.cupMove = null; });
+    this.cupMove = mv;
+    if (inn) this.sound('hold', 0.4);
+    return mv;
+  }
+  async cupInNow() {
+    clearTimeout(this.cupT);
+    if (!this.cupIn) await this.slideCup(true);
+    else if (this.cupMove) await this.cupMove;
   }
   /** 컵의 앞(+z 로컬)이 판 가운데를 보게 */
   aimCup() {
@@ -630,6 +669,7 @@ export class Board {
     this.setGlow();
   }
   async flyToCup(ids) {
+    await this.cupInNow();
     ids.forEach((i) => { this.state[i] = 'flying'; this.takeOut(i); });
     this.cup.updateMatrixWorld(true);
     // 비어 있는 컵 자리를 차례로 준다
@@ -668,6 +708,7 @@ export class Board {
       });
     });
     await Promise.all(jobs);
+    this.updateCup();
   }
 
   /** flick 이 있으면 손으로 흔들어 던진 것(컵은 이미 들려 있다): 그 방향·세기로 쏟는다 */
@@ -676,6 +717,7 @@ export class Board {
     onTray.forEach((i) => this.removeBody(i));
     if (onTray.length) await this.flyToCup(onTray);
     while (this.state.some((x) => x === 'flying')) await sleep(30);
+    await this.cupInNow();
 
     this.cupBusy = true;
     this.setCupReady(false);
@@ -705,7 +747,7 @@ export class Board {
     } else {
       toC = new THREE.Vector3(center.x - home.x, 0, center.z - home.z).normalize();
       this.sound('shake');
-      await this.tween(240, (t) => { const e = ease(t); cup.position.copy(home).addScaledVector(toC, e * 0.8); cup.position.y = e * 1.8; });
+      await this.tween(240, (t) => { const e = ease(t); cup.position.copy(home).addScaledVector(toC, e * 0.8); cup.position.y = home.y + e * 0.6; });
       const base = cup.position.clone();
       await this.tween(700, (t) => {
         const a = Math.sin(t * Math.PI * 10);
@@ -756,7 +798,7 @@ export class Board {
       tilt.rotation.x = 1.9 * (1 - e);
       cup.rotation.y = ry0 + (ryHome - ry0) * e;
       cup.position.lerpVectors(startP, home, e);
-    }).then(() => { this.cupBusy = false; cup.position.copy(this.cupHome); this.aimCup(); });
+    }).then(() => { this.cupBusy = false; cup.position.copy(this.cupHome); this.aimCup(); this.updateCup(); });
     await this.settle(ids);
     await back;
     this.simulating = false;
@@ -791,7 +833,7 @@ export class Board {
   rowSpot(i) {
     const row = [0, 1, 2, 3, 4].filter((j) => this.state[j] === 'tray');
     const k = row.indexOf(i);
-    return new THREE.Vector3((k - (row.length - 1) / 2) * 1.5, D / 2, 0.15);
+    return new THREE.Vector3((k - (row.length - 1) / 2) * 1.45 - 0.35, D / 2, 0.85);
   }
   async lineUp() {
     const row = [0, 1, 2, 3, 4].filter((j) => this.state[j] === 'tray');

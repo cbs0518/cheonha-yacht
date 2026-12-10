@@ -160,6 +160,7 @@ function newGame({ players, first, field, myIdx = 0, online = false }) {
     myIdx,
     online,
     cur: first,
+    first,
     dice: [1, 1, 1, 1, 1],
     held: [false, false, false, false, false],
     rolls: 0,
@@ -170,10 +171,11 @@ function newGame({ players, first, field, myIdx = 0, online = false }) {
   document.body.style.setProperty('--field', `url("./bg/${field}.jpg")`);
   token++;
   closeModal();
-  [me(), opp()].forEach((p, k) => {
+  sides().forEach((p, k) => {
     const chip = $(`#chip${k}`);
+    chip.className = `chip ${p === me() ? 'me' : 'ai'}`;
     chip.querySelector('.cn b').textContent = label(p);
-    chip.querySelector('.cn small').textContent = k === 0 ? '나' : p.kind === 'ai' ? '컴퓨터' : '상대';
+    chip.querySelector('.cn small').textContent = p === me() ? '나' : p.kind === 'ai' ? '컴퓨터' : '상대';
     chip.querySelector('.por').dataset.pid = S.players.indexOf(p);
   });
   S.players.forEach((p) => setPortrait(p, ''));
@@ -193,7 +195,7 @@ const porSrc = (p) => `./portraits/${p.hero.id}${p.emo ? `_${p.emo}` : ''}.jpg`;
 function setImg(img, src) { if (img && img.getAttribute('src') !== src) img.src = src; }
 function setPortrait(p, emo) {
   p.emo = emo;
-  setImg($(`#chip${p === me() ? 0 : 1} .por img`), porSrc(p));
+  setImg($(`#chip${sides().indexOf(p)} .por img`), porSrc(p));
   if (p === cur()) setImg($('#turnBox .por img'), porSrc(p));
 }
 const moodTimers = new Map();
@@ -226,11 +228,7 @@ function render() {
   const p = cur();
   const mine = p.kind === 'local';
   // 점수표 맨 위 총점 칸
-  [me(), opp()].forEach((q, k) => {
-    const chip = $(`#chip${k}`);
-    chip.classList.toggle('turn', q === p);
-    chip.querySelector('.ct').textContent = totalOf(q);
-  });
+  sides().forEach((q, k) => { $(`#chip${k}`).classList.toggle('turn', q === p); });
   // 판 위: 라운드·남은 굴리기·차례
   $('#roundNo').textContent = Math.min(12, filled(p) + 1);
   $('#rollsLeft').innerHTML = [0, 1, 2].map((k) => `<i class="${k < S.rolls ? 'used' : ''}"></i>`).join('');
@@ -246,34 +244,35 @@ function render() {
 }
 
 /** 점수표 한 줄: [한자·이름] [나] [상대] */
-function rowHTML(c) {
-  const a = me();
-  const b = opp();
-  const mv = a.scores[c.k];
-  const ov = b.scores[c.k];
-  let cls = 'row2';
-  let mvH;
-  if (mv !== undefined) { cls += ' done'; mvH = `<b class="mv${a.justK === c.k ? ' just' : ''}">${mv}</b>`; }
-  else if (myTurn() && S.rolls > 0 && !S.busy) {
+/** 점수표·장수 칸은 선공이 왼쪽 */
+const sides = () => [S.players[S.first], S.players[1 - S.first]];
+const ownCls = (p) => (p === me() ? 'mv' : 'ov');
+function cellHTML(p, c) {
+  const v = p.scores[c.k];
+  const cl = ownCls(p);
+  if (v !== undefined) return { h: `<b class="${cl}${p.justK === c.k ? ' just' : ''}">${v}</b>` };
+  if (p === me() && myTurn() && S.rolls > 0 && !S.busy) {
     const s = score(c.k, S.dice);
-    cls += ` avail${s === 0 ? ' zero' : s > BASE[c.k] ? ' good' : ''}${S.pick === c.k ? ' pick' : ''}`;
-    mvH = `<b class="mv">${s}</b>`;
-  } else mvH = '<b class="mv empty"></b>';
-  let ovH;
-  if (ov !== undefined) ovH = `<em class="ov${b.justK === c.k ? ' just' : ''}">${ov}</em>`;
-  else if (b.pickK === c.k) { cls += ' aipick'; ovH = `<em class="ov">${score(c.k, S.dice)}</em>`; }
-  else ovH = '<em class="ov empty"></em>';
-  return `<button class="${cls}" data-k="${c.k}" title="${c.desc}"><span class="nm"><i class="g">${c.han}</i><b>${c.name}</b><small>${c.desc}</small></span>${mvH}${ovH}</button>`;
+    return { h: `<b class="${cl}">${s}</b>`, cls: ` avail${s === 0 ? ' zero' : s > BASE[c.k] ? ' good' : ''}${S.pick === c.k ? ' pick' : ''}` };
+  }
+  if (p !== me() && p.pickK === c.k) return { h: `<b class="${cl}">${score(c.k, S.dice)}</b>`, cls: ' aipick' };
+  return { h: `<b class="${cl} empty"></b>` };
+}
+function rowHTML(c) {
+  let cls = 'row2';
+  if (me().scores[c.k] !== undefined) cls += ' done';
+  const cells = sides().map((p) => { const r = cellHTML(p, c); if (r.cls) cls += r.cls; return r.h; });
+  return `<button class="${cls}" data-k="${c.k}" title="${c.desc}"><span class="nm"><i class="g">${c.han}</i><b>${c.name}</b><small>${c.desc}</small></span>${cells.join('')}</button>`;
 }
 function renderSheet() {
   $('#upper').innerHTML = UPPER.map(rowHTML).join('');
   $('#lower').innerHTML = CATS.filter((c) => !c.face).map(rowHTML).join('');
-  const a = me();
-  const b = opp();
-  const sub = (p) => (bonusOf(p) ? `<b class="ok">+${BONUS}</b>` : `<b>${upperSum(p)}<small>/${BONUS_AT}</small></b>`);
-  $('#bonus').innerHTML = `<span class="nm"><b>소계</b><small>${BONUS_AT}점↑ 보너스 +${BONUS}</small></span><span class="mv">${sub(a)}</span><span class="ov">${sub(b)}</span>`;
-  $('#totalRow').innerHTML = `<span class="nm"><b>총점</b></span><b class="mv">${totalOf(a)}</b><em class="ov">${totalOf(b)}</em>`;
-  document.querySelectorAll('[data-opp]').forEach((el) => { el.textContent = b.hero.name; });
+  const sub = (p) => `<span class="${ownCls(p)}">${bonusOf(p) ? `<b class="ok">+${BONUS}</b>` : `<b>${upperSum(p)}<small>/${BONUS_AT}</small></b>`}</span>`;
+  $('#bonus').innerHTML = `<span class="nm"><b>소계</b><small>${BONUS_AT}점↑ 보너스 +${BONUS}</small></span>${sides().map(sub).join('')}`;
+  $('#totalRow').innerHTML = `<span class="nm"><b>총점</b></span>${sides().map((p) => `<b class="${ownCls(p)}">${totalOf(p)}</b>`).join('')}`;
+  document.querySelectorAll('.colhead').forEach((h) => {
+    h.innerHTML = `<span>${h.dataset.t}<button type="button" class="qbtn" title="족보 설명">?</button></span>${sides().map((p) => `<i class="${p === me() ? 'me' : 'ai'}">${p === me() ? '나' : esc(p.hero.name)}</i>`).join('')}`;
+  });
 }
 
 /* ───────── 진행 ───────── */
@@ -411,6 +410,11 @@ async function onSheetClick(e) {
   if (r) r();
 }
 $('#cols').addEventListener('click', onSheetClick);
+$('#cols').addEventListener('click', (e) => {
+  if (!e.target.closest('.qbtn')) return;
+  document.body.classList.toggle('showdesc');
+  play('click', { vol: 0.4 });
+});
 
 /* ───────── AI ───────── */
 

@@ -618,3 +618,41 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #turnBox { right: 54px !important; }
 @media (max-aspect-ratio: 5/4) { #stage > .menuwrap { top: 8px; right: 6px; } #menuBtn { width: 34px; height: 34px; } #turnBox { right: 46px !important; } }
 @media (min-aspect-ratio: 5/4) and (max-height: 520px) { #turnBox { right: 42px !important; } }
+
+/* ───────── 위쪽: ◯ 닉네임  VS  닉네임 ◯ (점수는 표 아래 총점에) ───────── */
+#scoreHead { display: grid !important; grid-template-columns: 1fr auto 1fr !important; align-items: center; gap: 8px; }
+#scoreHead .chip { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; box-shadow: none !important; min-width: 0; }
+#scoreHead #chip1 { justify-content: flex-end; text-align: right; }
+#scoreHead #chip1 .cn { align-items: flex-end; }
+#scoreHead .chip .por { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 2px solid rgba(255, 230, 190, .25); transition: box-shadow .3s, border-color .3s; }
+#scoreHead .chip.me .por { border-color: var(--me); }
+#scoreHead .chip.ai .por { border-color: rgba(239, 122, 98, .6); }
+#scoreHead .chip.turn.me .por { box-shadow: 0 0 0 2px var(--me), 0 0 16px rgba(240, 197, 106, .8); }
+#scoreHead .chip.turn.ai .por { box-shadow: 0 0 0 2px var(--ai), 0 0 16px rgba(239, 122, 98, .8); }
+#scoreHead .chip .cn b { font-size: 14px; }
+#scoreHead .chip.me .cn b { color: var(--me); }
+#scoreHead .chip.me .cn small { color: var(--me); font-weight: 700; }
+#scoreHead .chip .ct { display: none; }
+#scoreHead .vs { font-family: var(--serif); font-weight: 900; font-size: 15px; color: var(--gold); letter-spacing: 1px; opacity: .8; }
+@media (max-height: 700px), (min-aspect-ratio: 5/4) and (max-height: 520px) {
+  #scoreHead .chip .por { width: 32px !important; height: 32px !important; }
+  #scoreHead .chip .cn b { font-size: 12px !important; }
+  #scoreHead .vs { font-size: 12px; }
+}
+
+/* ───────── 족보 설명: 넓으면 늘, 좁으면 ? 눌러 펼치기 ───────── */
+.qbtn {
+  margin-left: 6px; width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid var(--line);
+  background: rgba(0, 0, 0, .3); color: var(--gold); font-size: 11px; font-weight: 900; line-height: 15px; vertical-align: 1px;
+}
+.showdesc .qbtn { background: var(--gold); color: #2a1a10; }
+.showdesc .row2 { height: auto; min-height: var(--rowH); padding: 3px 0; }
+.showdesc .row2 .nm { flex-wrap: wrap; row-gap: 0; }
+.showdesc .row2 .nm small { display: block; flex-basis: 100%; padding-left: 22px; white-space: normal; line-height: 1.2; }
+@media (max-width: 380px) { .showdesc .row2 .nm small { padding-left: 0; } }
+/* 공간이 넉넉한 큰 화면은 늘 보이고 ? 는 숨긴다 */
+@media (min-aspect-ratio: 5/4) and (min-width: 1100px) and (min-height: 760px) {
+  .qbtn { display: none; }
+  .row2 .nm small { display: block !important; flex-basis: 100%; padding-left: 22px; }
+  .row2 { height: auto; min-height: var(--rowH); padding: 3px 0; }
+}
