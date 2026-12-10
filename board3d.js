@@ -234,6 +234,7 @@ export class Board {
       this.last = now;
       if (this.simulating) {
         this.world.step(1 / 150, dt * 1.15, 12);
+        if (this.spreadQueue.length) this.applySpread();
         this.syncFromPhysics();
         this.dirty = true;
       }
@@ -674,6 +675,9 @@ export class Board {
     w.addContactMaterial(new CANNON.ContactMaterial(dieMat, wallMat, { friction: 0.05, restitution: 0.8 }));
     w.addContactMaterial(new CANNON.ContactMaterial(dieMat, dieMat, { friction: 0.1, restitution: 0.66 }));
     const floor = new CANNON.Body({ mass: 0, material: floorMat, shape: new CANNON.Plane() });
+    this.floorBody = floor;
+    this.spreadPending = new Set();   // 이번에 쏟은 주사위 중 아직 바닥에 안 닿은 것
+    this.spreadQueue = [];
     floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     w.addBody(floor);
     const T = TRAY;
@@ -702,10 +706,32 @@ export class Board {
         const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
         const now = performance.now();
         if (v > 2.2 && now - lastHit > 70) { lastHit = now; this.sound('hit', Math.min(1, v / 14), i); }
+        // 바닥에 처음 닿는 순간: 무리 가운데에서 밀어내는 힘을 한 번 준다 (스텝이 끝난 뒤에 적용)
+        if (e.body === this.floorBody && this.spreadPending.has(i)) { this.spreadPending.delete(i); this.spreadQueue.push(i); }
       });
       return b;
     });
     this.inWorld = [false, false, false, false, false];
+  }
+
+  /** 바닥에 처음 닿은 주사위를 쏟아진 무리의 가운데에서 바깥으로 밀어낸다 */
+  applySpread() {
+    const live = this.spreadIds || [];
+    if (!live.length) { this.spreadQueue.length = 0; return; }
+    let cx = 0; let cz = 0;
+    for (const j of live) { cx += this.bodies[j].position.x; cz += this.bodies[j].position.z; }
+    cx /= live.length; cz /= live.length;
+    for (const i of this.spreadQueue) {
+      const b = this.bodies[i];
+      let dx = b.position.x - cx; let dz = b.position.z - cz;
+      let len = Math.hypot(dx, dz);
+      if (len < 0.15) { const a = (i / 5) * Math.PI * 2 + 0.7; dx = Math.cos(a); dz = Math.sin(a); len = 1; }
+      const push = 5.5;   // 순간 척력 세기
+      b.velocity.x += (dx / len) * push;
+      b.velocity.z += (dz / len) * push;
+      b.velocity.y += 1.2;
+    }
+    this.spreadQueue.length = 0;
   }
 
   addBody(i) { if (!this.inWorld[i]) { this.world.addBody(this.bodies[i]); this.inWorld[i] = true; } }
@@ -945,6 +971,9 @@ export class Board {
       init.push({ p: [b.position.x, b.position.y, b.position.z], q: [b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], v: [b.velocity.x, b.velocity.y, b.velocity.z], w: [b.angularVelocity.x, b.angularVelocity.y, b.angularVelocity.z] });
     });
     if (!remote) this.onSpawn(ids, init);
+    this.spreadIds = ids.slice();
+    this.spreadPending = new Set(ids);
+    this.spreadQueue = [];
     // 입구에서 떨어져 나오는 자리까지 아주 짧게 이어 준다
     {
       const from = ids.map((i) => this.dice[i].position.clone());
@@ -1042,7 +1071,7 @@ export class Board {
       await sleep(60);
       // 처음엔 힘껏 튀다가, 1.3초쯤부터는 빨리 잦아들게 (탄성이 커도 오래 끌지 않게)
       const el = performance.now() - T0;
-      const damp = el < 1300 ? 0.1 : Math.min(0.75, 0.1 + (el - 1300) / 1500);
+      const damp = el < 1100 ? 0.1 : Math.min(0.8, 0.1 + (el - 1100) / 1200);
       for (const i of ids) { this.bodies[i].linearDamping = damp; this.bodies[i].angularDamping = damp; }
       const moving = ids.some((i) => {
         const b = this.bodies[i];
