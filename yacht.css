@@ -770,3 +770,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   color: var(--gold); font-size: 13px; white-space: nowrap; animation: autoPulse 1s ease-in-out infinite;
 }
 @keyframes autoPulse { 50% { opacity: .55; } }
+/* 채팅줄 아이콘: 같은 크기, 좁은 간격 */
+#topChat .ticon { width: 30px !important; height: 32px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--gold); opacity: .6 !important; transform: none !important; }
+#topChat .ticon + .ticon { margin-left: -4px; }
+#topChat:focus-within .ticon[type="submit"], #topChat .ticon:hover { opacity: 1 !important; }
+#topChat { padding-right: 4px; }
