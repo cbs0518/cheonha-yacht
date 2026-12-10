@@ -179,9 +179,10 @@ function newGame({ players, first, field, myIdx = 0, online = false }) {
     chip.querySelector('.por').dataset.pid = S.players.indexOf(p);
   });
   S.players.forEach((p) => setPortrait(p, ''));
-  $('#mChat').hidden = !online;
+  $('#mChat').hidden = true;
   $('#dockLog').innerHTML = '';
-  $('#dockForm').hidden = !online;
+  requestAnimationFrame(layoutTopChat);
+  $('#dockForm').hidden = true;
   document.body.dataset.descAuto = '1';
   requestAnimationFrame(fitDesc);
   $('#chatBar').hidden = true;
@@ -850,6 +851,27 @@ function showChat(p, text) {
   setTimeout(() => { row.classList.add('out'); setTimeout(() => row.remove(), 400); }, 5000);
   if (p !== me()) play('click', { vol: 0.6, rate: 1.6 });
 }
+/* 맨 위 채팅줄: 라운드 표시와 차례 초상 사이에 맞춘다 */
+function layoutTopChat() {
+  const st = $('#stage').getBoundingClientRect();
+  const l = $('#roundBox').getBoundingClientRect();
+  const r = $('#turnBox').getBoundingClientRect();
+  const tc = $('#topChat');
+  tc.style.left = `${Math.round(l.right - st.left + 8)}px`;
+  tc.style.right = `${Math.round(st.right - r.left + 8)}px`;
+  tc.style.top = `${Math.round(l.top - st.top + (l.height - tc.offsetHeight) / 2)}px`;
+}
+addEventListener('resize', () => requestAnimationFrame(layoutTopChat));
+$('#topChat').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = $('#topChatIn');
+  const text = inp.value.trim().slice(0, 40);
+  if (!text || !S) return;
+  if (S.online) send({ t: 'chat', text });
+  showChat(me(), text);
+  inp.value = '';
+  inp.blur();
+});
 $('#dockForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const inp = $('#dockIn');

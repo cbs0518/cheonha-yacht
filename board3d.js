@@ -846,15 +846,20 @@ export class Board {
     const startP = cup.position.clone();
     const ry0 = cup.rotation.y;
     const ryHome = Math.atan2(0 - home.x, -0.2 - home.z);
-    const back = this.tween(450, (t) => {
+    // 쏟고 나면 컵은 위로 들려 화면 밖으로 빠진다 (구르는 주사위가 컵을 뚫고 지나가지 않게).
+    // 주사위가 다 멈추고 다시 굴릴 수 있으면 그때 들어온다.
+    const away = this.cupAway.clone();
+    this.cupIn = false;
+    const back = this.tween(520, (t) => {
       const e = ease(t);
       tilt.rotation.x = 1.9 * (1 - e);
       cup.rotation.y = ry0 + (ryHome - ry0) * e;
-      cup.position.lerpVectors(startP, home, e);
-      cup.position.y += Math.sin(Math.min(1, t * 1.4) * Math.PI) * 1.8;
-    }).then(() => { this.cupBusy = false; cup.position.copy(this.cupHome); this.aimCup(); this.updateCup(); });
+      cup.position.lerpVectors(startP, away, e);
+      cup.position.y += Math.sin(Math.min(1, t * 1.2) * Math.PI) * 2.2;
+    }).then(() => { cup.position.copy(this.cupAway); this.aimCup(); });
     await this.settle(ids);
     await back;
+    this.cupBusy = false;
     this.simulating = false;
     if (remote) {
       // 상대 기기에서 멈춘 자세 그대로 맞춘다 (물리는 기기마다 조금씩 다를 수 있으니)

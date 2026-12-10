@@ -711,3 +711,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #dock:has(#dockForm[hidden]) { height: 58px; }
 }
 @media (max-aspect-ratio: 5/4) and (min-height: 1000px) { #dock { height: 130px; } #dock:has(#dockForm[hidden]) { height: 96px; } }
+
+/* ───────── 맨 위 채팅줄 (라운드 ↔ 차례 초상 사이) ───────── */
+#topChat {
+  position: absolute; z-index: 25; top: 8px; left: 90px; right: 100px; height: 34px;
+  display: flex; align-items: center; gap: 0; border-radius: 17px;
+  background: rgba(15, 9, 6, .6); border: 1px solid rgba(255, 230, 190, .18); backdrop-filter: blur(4px);
+  transition: border-color .2s, background .2s;
+}
+#topChat:focus-within { border-color: var(--gold); background: rgba(15, 9, 6, .85); }
+#topChat input {
+  flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: #fff; padding: 0 12px; font-size: 14px; outline: none;
+  -webkit-user-select: text; user-select: text;
+}
+#topChat input::placeholder { color: rgba(243, 230, 207, .5); }
+#topChat button { flex: none; width: 34px; height: 34px; border: 0; background: none; color: var(--gold); font-size: 14px; padding: 0; }
+#topChat:not(:focus-within) button { opacity: .5; }
+/* 맨 위 채팅줄이 있으니 세로 화면의 아래 채팅 칸은 접는다 */
+@media (max-aspect-ratio: 5/4) { #dock { display: none !important; } }
+/* 채팅 말풍선은 채팅줄 아래로 */
+#chatFeed { top: 56px !important; }
+/* 가로 화면의 기록 칸은 늘 남는 자리를 채운다 (작아도 숨기지 않는다: 숨기면 다시 재지 못한다) */
+@media (min-aspect-ratio: 5/4) {
+  #dock.tight, #dock.tight:not(:has(#dockForm:not([hidden]))) { display: flex !important; flex: 1 1 0 !important; background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 230, 190, .08); padding: 4px; }
+  #dock.tight #dockLog { display: flex !important; }
+}
