@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1210">
+  <title>천하 야추 · 天下骰</title>
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="yacht.css">
+</head>
+<body>
+  <div id="bg"></div>
+
+  <header id="top">
+    <div class="brand"><b>天下骰</b><span>천하 야추</span></div>
+    <div class="tbtns">
+      <button id="musicBtn" title="배경 음악">♪</button>
+      <button id="soundBtn" title="효과음">🔊</button>
+      <button id="menuBtn" title="처음으로">☰</button>
+    </div>
+  </header>
+
+  <main id="game">
+    <section id="players">
+      <div class="pl" id="plAI">
+        <div class="por"><img alt=""></div>
+        <div class="pinfo"><b class="pname"></b><span class="pscore">0</span></div>
+        <div class="bubble" hidden></div>
+      </div>
+      <div class="vs">VS</div>
+      <div class="pl me" id="plMe">
+        <div class="por"><img alt=""></div>
+        <div class="pinfo"><b class="pname"></b><span class="pscore">0</span></div>
+        <div class="bubble" hidden></div>
+      </div>
+    </section>
+
+    <section id="tableWrap">
+      <div id="turnBanner"></div>
+      <div id="tray">
+        <div id="dice"></div>
+      </div>
+      <div id="controls">
+        <div id="rollsLeft"></div>
+        <button id="rollBtn" class="primary">굴리기</button>
+      </div>
+      <p id="hint"></p>
+    </section>
+
+    <section id="sheet">
+      <table>
+        <thead><tr><th class="cat">족보</th><th class="col-me">나</th><th class="col-ai">상대</th></tr></thead>
+        <tbody id="sheetBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <div id="modal" hidden><div id="modalSheet"></div></div>
+  <div id="toast" hidden></div>
+
+  <script src="yacht.js"></script>
+</body>
+</html>
