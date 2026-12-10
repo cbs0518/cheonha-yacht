@@ -670,9 +670,9 @@ export class Board {
     const dieMat = new CANNON.Material('die');
     const floorMat = new CANNON.Material('floor');
     const wallMat = new CANNON.Material('wall');
-    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, floorMat, { friction: 0.32, restitution: 0.3 }));
-    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, wallMat, { friction: 0.08, restitution: 0.5 }));
-    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, dieMat, { friction: 0.15, restitution: 0.4 }));
+    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, floorMat, { friction: 0.28, restitution: 0.45 }));
+    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, wallMat, { friction: 0.06, restitution: 0.68 }));
+    w.addContactMaterial(new CANNON.ContactMaterial(dieMat, dieMat, { friction: 0.12, restitution: 0.55 }));
     const floor = new CANNON.Body({ mass: 0, material: floorMat, shape: new CANNON.Plane() });
     floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     w.addBody(floor);
@@ -936,8 +936,8 @@ export class Board {
       b.quaternion.setFromEuler(rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3));
       // 위쪽에서 쏟아 앞(아래쪽)으로 구른다
       // 45도로 판 쪽을 향해
-      const sp = rnd(9.5, 12.5) * power;   // 힘 있게 쏟아져 찰지게 부딪히도록
-      const sw = rnd(-1.6, 1.6);
+      const sp = rnd(11, 14) * power;   // 힘 있게 쏟아져 찰지게 부딪히도록
+      const sw = rnd(-4.2, 4.2);   // 옆으로 넓게 퍼지도록
       b.velocity.set(toC.x * sp + side.x * sw, -sp * rnd(0.9, 1.1), toC.z * sp + side.z * sw);
       b.angularVelocity.set(rnd(-26, 26) * power, rnd(-26, 26) * power, rnd(-26, 26) * power);
       this.state[i] = 'tray';
