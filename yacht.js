@@ -1,21 +1,41 @@
 import { Board } from './board3d.js';
-/* 천하 야추 (天下骰) — 다섯 주사위로 족보를 채워 점수를 겨루는 1:1 대전.
- * 천하쟁패의 장수 초상·전장 그림·효과음을 그대로 가져다 쓴다(./portraits, ./bg, ./sounds). */
+/* 천하 야추 (天下骰) — 다섯 주사위로 족보를 채워 점수를 겨루는 1:1 대전 (컴퓨터 또는 온라인 방).
+ * 천하쟁패의 장수 초상·원화·명언·전장 그림·효과음을 그대로 가져다 쓴다. */
 
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = (n) => Math.floor(Math.random() * n);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NET = globalThis.NET;
 
 /* ───────── 데이터 ───────── */
 
 const HEROES = [
-  { id: 'liubei', name: '유비' }, { id: 'guanyu', name: '관우' }, { id: 'zhangfei', name: '장비' },
-  { id: 'zhaoyun', name: '조운' }, { id: 'zhuge', name: '제갈량' }, { id: 'huangzhong', name: '황충' },
-  { id: 'caocao', name: '조조' }, { id: 'simayi', name: '사마의' }, { id: 'zhangliao', name: '장료' },
-  { id: 'sunquan', name: '손권' }, { id: 'zhouyu', name: '주유' }, { id: 'luxun', name: '육손' },
-  { id: 'lubu', name: '여포' }, { id: 'diaochan', name: '초선' }, { id: 'huatuo', name: '화타' },
+  { id: 'liubei', name: '유비', glyph: '備' }, { id: 'guanyu', name: '관우', glyph: '羽' }, { id: 'zhangfei', name: '장비', glyph: '飛' },
+  { id: 'zhaoyun', name: '조운', glyph: '雲' }, { id: 'zhuge', name: '제갈량', glyph: '亮' }, { id: 'huangzhong', name: '황충', glyph: '忠' },
+  { id: 'caocao', name: '조조', glyph: '操' }, { id: 'simayi', name: '사마의', glyph: '懿' }, { id: 'zhangliao', name: '장료', glyph: '遼' },
+  { id: 'sunquan', name: '손권', glyph: '權' }, { id: 'zhouyu', name: '주유', glyph: '瑜' }, { id: 'luxun', name: '육손', glyph: '遜' },
+  { id: 'lubu', name: '여포', glyph: '布' }, { id: 'diaochan', name: '초선', glyph: '蟬' }, { id: 'huatuo', name: '화타', glyph: '佗' },
 ];
+const heroById = (id) => HEROES.find((h) => h.id === id) || HEROES[0];
+// 천하쟁패와 같은 명언 (확정된 문구 — 고치지 않는다)
+const QUOTES = {
+  liubei: { t: '지금 천하의 영웅은 오직 그대와 나뿐이오.', by: '조조' },
+  guanyu: { t: '술이 식기 전에 돌아오겠소.', by: '관우' },
+  zhangfei: { t: '연인 장익덕이 여기 있다!\n누가 나와 죽기로 싸우겠느냐!', by: '장비' },
+  zhaoyun: { t: '이 어린것 때문에\n하마터면 귀한 장수 하나를 잃을 뻔했구나!', by: '유비' },
+  zhuge: { t: '참으로 천하의 기재로다.', by: '사마의' },
+  huangzhong: { t: '‘늙었다’는 한마디에 분이 올라,\n정군산에서 하후연의 목을 베다.' },
+  caocao: { t: '태평한 세상의 능신이요,\n어지러운 세상의 간웅이다.', by: '허소' },
+  simayi: { t: '세상을 사는 길은 곧\n변화에 응하는 길이다.', by: '사마의' },
+  zhangliao: { t: '적이 앞에 있는데,\n장수가 어찌 사사로운 원한을 품으랴.', by: '장료' },
+  sunquan: { t: '총명하고 어질며,\n큰 지략을 지닌 군주로다.', by: '조자' },
+  zhouyu: { t: '주유를 낳고서,\n어찌 제갈량을 또 낳았는가!', by: '주유' },
+  luxun: { t: '이름은 서생이나, 실로 영웅의 재주라.', by: '감택' },
+  lubu: { t: '마중적토(馬中赤兔), 인중여포(人中呂布).' },
+  diaochan: { t: '달이 그 얼굴을 보고\n부끄러워 구름 뒤로 숨었다.' },
+  huatuo: { t: '화타는 죽고 그 책마저 타 버렸으니,\n다시는 청낭서를 볼 수 없으리.' },
+};
 const FIELDS = ['chibi', 'changban', 'guandu', 'wuzhang', 'luoyang'];
 
 const CATS = [
@@ -62,12 +82,19 @@ const bonusOf = (p) => (upperSum(p) >= BONUS_AT ? BONUS : 0);
 const totalOf = (p) => CATS.reduce((a, c) => a + (p.scores[c.k] ?? 0), 0) + bonusOf(p);
 const filled = (p) => CATS.filter((c) => p.scores[c.k] !== undefined).length;
 
-/* ───────── 설정·소리 ───────── */
+/* ───────── 설정·기기·소리 ───────── */
 
-const settings = Object.assign({ sound: true, music: true, hero: null }, (() => {
+const settings = Object.assign({ sound: true, music: true, nick: '', device: '' }, (() => {
   try { return JSON.parse(localStorage.getItem('yacht-settings')) || {}; } catch (e) { return {}; }
 })());
 const saveSettings = () => { try { localStorage.setItem('yacht-settings', JSON.stringify(settings)); } catch (e) { /* 무시 */ } };
+// 기기마다 한 번 만들어 두는 무작위 번호 → 이 기기의 장수가 정해진다 (IP 등 외부 정보는 쓰지 않는다)
+if (!settings.device) { settings.device = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join(''); saveSettings(); }
+function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+const myHero = () => HEROES[hash(settings.device) % HEROES.length];
+const myNick = () => (settings.nick || '').trim() || myHero().name;
+/** 장수(닉네임) — 닉네임이 장수 이름과 같으면 장수 이름만 */
+const label = (p) => (p.nick && p.nick !== p.hero.name ? `${p.hero.name}(${p.nick})` : p.hero.name);
 
 let ac = null;
 const bufs = {};
@@ -109,6 +136,7 @@ let board = null;
 function boardSound(kind, v) {
   if (kind === 'hit') play(v > 0.5 ? 'thud' : 'plank', { vol: 0.15 + v * 0.55, rate: 1.5 + Math.random() * 0.4 });
   else if (kind === 'shake') { for (let k = 0; k < 7; k++) play('click', { vol: 0.35, rate: 1.3 + Math.random() * 0.5, at: 0.26 + k * 0.1 }); }
+  else if (kind === 'rattle') play('click', { vol: 0.2 + v * 0.45, rate: 1.3 + Math.random() * 0.6 });
   else if (kind === 'throw') play('whoosh', { vol: 0.5 });
   else if (kind === 'hold') play('select', { vol: 0.5 });
 }
@@ -118,52 +146,60 @@ function boardSound(kind, v) {
 let S = null;
 let token = 0;
 
-function newGame(myId) {
-  const mine = HEROES.find((h) => h.id === myId) || HEROES[rand(HEROES.length)];
-  const others = HEROES.filter((h) => h !== mine);
-  const foe = others[rand(others.length)];
+/** players: [{ hero, nick, kind: 'local' | 'ai' | 'remote' }] (온라인이면 방장이 0번) */
+function newGame({ players, first, field, myIdx = 0, online = false }) {
   S = {
-    players: [
-      { hero: mine, ai: false, scores: {} },
-      { hero: foe, ai: true, scores: {} },
-    ],
-    cur: rand(2),
+    players: players.map((p) => ({ ...p, scores: {}, emo: '' })),
+    myIdx,
+    online,
+    cur: first,
     dice: [1, 1, 1, 1, 1],
     held: [false, false, false, false, false],
     rolls: 0,
     busy: false,
     pick: null,
   };
-  document.body.style.setProperty('--field', `url("./bg/${FIELDS[rand(FIELDS.length)]}.jpg")`);
+  inbox.length = 0;
+  document.body.style.setProperty('--field', `url("./bg/${field}.jpg")`);
   token++;
   closeModal();
-  setPortrait(S.players[0], '');
-  setPortrait(S.players[1], '');
-  $('#plMe .pname').textContent = mine.name;
-  $('#plAI .pname').textContent = foe.name;
-  $('.col-me').textContent = mine.name;
-  $('.col-ai').textContent = foe.name;
+  [me(), opp()].forEach((p, k) => {
+    const chip = $(`#chip${k}`);
+    chip.querySelector('.cn b').textContent = label(p);
+    chip.querySelector('.cn small').textContent = k === 0 ? '나' : p.kind === 'ai' ? '컴퓨터' : '상대';
+    chip.querySelector('.por').dataset.pid = S.players.indexOf(p);
+  });
+  $('#lgMe').textContent = '나';
+  $('#lgAI').textContent = opp().hero.name;
+  S.players.forEach((p) => setPortrait(p, ''));
+  $('#chatBtn').hidden = !online;
+  $('#chatBar').hidden = true;
   render();
   run(token);
 }
 
-const me = () => S.players[0];
+const me = () => S.players[S.myIdx];
+const opp = () => S.players[1 - S.myIdx];
 const cur = () => S.players[S.cur];
-const plEl = (p) => (p === me() ? $('#plMe') : $('#plAI'));
+const myTurn = () => S && cur().kind === 'local';
+const send = (m) => { if (S && S.online) { if (NET.role === 'host') NET.broadcast(m); else NET.toHost(m); } };
 
+const porSrc = (p) => `./portraits/${p.hero.id}${p.emo ? `_${p.emo}` : ''}.jpg`;
+function setImg(img, src) { if (img && img.getAttribute('src') !== src) img.src = src; }
 function setPortrait(p, emo) {
-  const img = plEl(p).querySelector('.por img');
-  img.src = `./portraits/${p.hero.id}${emo ? `_${emo}` : ''}.jpg`;
+  p.emo = emo;
+  setImg($(`#chip${p === me() ? 0 : 1} .por img`), porSrc(p));
+  if (p === cur()) setImg($('#turnBox .por img'), porSrc(p));
 }
 const moodTimers = new Map();
 function mood(p, emo, ms = 1800) {
   setPortrait(p, emo);
   clearTimeout(moodTimers.get(p));
-  moodTimers.set(p, setTimeout(() => S && setPortrait(p, ''), ms));
+  moodTimers.set(p, setTimeout(() => S && S.players.includes(p) && setPortrait(p, ''), ms));
 }
 function say(p, text, ms = 1800) {
-  const b = plEl(p).querySelector('.bubble');
-  b.textContent = text;
+  const b = $('#turnBox .bubble');
+  b.textContent = p === cur() ? text : `${p.hero.name}: ${text}`;
   b.hidden = false;
   b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
   clearTimeout(b._t);
@@ -183,52 +219,75 @@ function toast(text, sub = '') {
 function render() {
   if (!S) return;
   const p = cur();
-  const myTurn = !p.ai;
-  $('#plMe').classList.toggle('turn', myTurn);
-  $('#plAI').classList.toggle('turn', !myTurn);
-  $('#plMe .pscore').textContent = totalOf(me());
-  $('#plAI .pscore').textContent = totalOf(S.players[1]);
-  const round = Math.min(12, filled(p) + 1);
-  $('#turnBanner').textContent = `${round} / 12 라운드 · ${myTurn ? '나의 차례' : `${p.hero.name}의 차례`}`;
-
-
-  // 남은 굴리기
+  const mine = p.kind === 'local';
+  // 점수표 맨 위 총점 칸
+  [me(), opp()].forEach((q, k) => {
+    const chip = $(`#chip${k}`);
+    chip.classList.toggle('turn', q === p);
+    chip.querySelector('.ct').textContent = totalOf(q);
+  });
+  // 판 위: 라운드·남은 굴리기·차례
+  $('#roundNo').textContent = Math.min(12, filled(p) + 1);
   $('#rollsLeft').innerHTML = [0, 1, 2].map((k) => `<i class="${k < S.rolls ? 'used' : ''}"></i>`).join('');
+  $('#rollsTxt').textContent = `남은 굴리기 ${3 - S.rolls}`;
+  const tb = $('#turnBox');
+  tb.classList.toggle('ai', p !== me());
+  $('#turnName').textContent = label(p);
+  tb.querySelector('.por').dataset.pid = S.cur;
+  setImg(tb.querySelector('.por img'), porSrc(p));
+  // 굴리기
   const btn = $('#rollBtn');
-  btn.disabled = !myTurn || S.busy || S.rolls >= 3 || S.held.every(Boolean);
-  btn.textContent = S.rolls === 0 ? '굴리기' : `다시 굴리기 (${3 - S.rolls})`;
-  $('#hint').textContent = !myTurn ? `${p.hero.name}이(가) 주사위를 굴리는 중…`
-    : S.busy ? '' : S.rolls === 0 ? '주사위를 굴리세요.'
-      : S.rolls < 3 ? '남길 주사위를 누르고 다시 굴리거나, 점수표에서 족보를 고르세요.'
+  btn.disabled = !mine || S.busy || S.rolls >= 3 || S.held.every(Boolean) || !!board.drag;
+  btn.textContent = S.rolls === 0 ? '굴리기' : `다시 굴리기`;
+  $('#ctlHint').innerHTML = !mine ? `${esc(p.hero.name)}이(가) 굴리는 중…`
+    : S.busy ? '' : S.rolls === 0 ? '컵을 잡고 흔든 뒤 놓으면 던져집니다.'
+      : S.rolls < 3 ? '남길 주사위를 누르면 거치대에 꽂힙니다.'
         : '점수표에서 기록할 족보를 고르세요.';
   renderSheet();
 }
 
+function tileHTML(c) {
+  const a = me();
+  const b = opp();
+  const mv = a.scores[c.k];
+  const ov = b.scores[c.k];
+  let cls = 'tile';
+  let mvH;
+  if (mv !== undefined) { cls += ' done'; mvH = `<b class="mv${a.justK === c.k ? ' just' : ''}">${mv}</b>`; }
+  else if (myTurn() && S.rolls > 0 && !S.busy) {
+    const s = score(c.k, S.dice);
+    cls += ` avail${s === 0 ? ' zero' : s > BASE[c.k] ? ' good' : ''}${S.pick === c.k ? ' pick' : ''}`;
+    mvH = `<b class="mv">${s}</b>`;
+  } else mvH = '<b class="mv empty">–</b>';
+  let ovH;
+  if (ov !== undefined) ovH = `<em class="ov${b.justK === c.k ? ' just' : ''}">${ov}</em>`;
+  else if (b.pickK === c.k) { cls += ' aipick'; ovH = `<em class="ov">${score(c.k, S.dice)}</em>`; }
+  else ovH = '<em class="ov empty">–</em>';
+  return `<button class="${cls}" data-k="${c.k}"><i class="g">${c.han}</i><span class="nm"><b>${c.name}</b><small>${c.desc}</small></span><span class="vals">${mvH}${ovH}</span></button>`;
+}
 function renderSheet() {
-  const [a, b] = S.players;
-  const showPrev = !cur().ai && S.rolls > 0 && !S.busy;
-  const cell = (p, c) => {
-    const v = p.scores[c.k];
-    if (v !== undefined) return `<td class="v${p.justK === c.k ? ' just' : ''}${p.aiPickK === c.k ? ' ai-pick' : ''}">${v}</td>`;
-    if (p === a && showPrev) {
-      const s = score(c.k, S.dice);
-      return `<td class="v prev${s ? '' : ' zero'}${S.pick === c.k ? ' pick' : ''}" data-k="${c.k}">${s}</td>`;
-    }
-    if (p === b && p.aiPickK === c.k) return `<td class="v ai-pick">${score(c.k, S.dice)}</td>`;
-    return '<td class="v"></td>';
+  $('#upper').innerHTML = UPPER.map(tileHTML).join('');
+  $('#lower').innerHTML = CATS.filter((c) => !c.face).map(tileHTML).join('');
+  const bar = (p, cls) => {
+    const u = upperSum(p);
+    return `<div class="bar ${cls}"><i style="width:${Math.min(100, (u / BONUS_AT) * 100)}%"></i></div><b class="${bonusOf(p) ? 'ok' : ''}">${bonusOf(p) ? `+${BONUS}` : `${u}/${BONUS_AT}`}</b>`;
   };
-  const row = (c) => `<tr><td class="cat"><span class="han">${c.han}</span><b>${c.name}</b><small>${c.desc}</small></td>${cell(a, c)}${cell(b, c)}</tr>`;
-  const up = (p) => `${upperSum(p)}/${BONUS_AT}`;
-  $('#sheetBody').innerHTML = UPPER.map(row).join('')
-    + `<tr class="sum"><td class="cat">소계 <small>${BONUS_AT}점 이상이면 보너스 +${BONUS}</small></td><td class="v">${up(a)}</td><td class="v">${up(b)}</td></tr>`
-    + `<tr class="sum"><td class="cat">보너스</td><td class="v">${bonusOf(a) ? `+${BONUS}` : ''}</td><td class="v">${bonusOf(b) ? `+${BONUS}` : ''}</td></tr>`
-    + CATS.filter((c) => !c.face).map(row).join('')
-    + `<tr class="total"><td class="cat"><b>총점</b></td><td class="v">${totalOf(a)}</td><td class="v">${totalOf(b)}</td></tr>`;
+  $('#bonus').innerHTML = `<span>소계</span>${bar(me(), 'me')}${bar(opp(), 'ai')}<small>63↑ 보너스 +35</small>`;
+  $('#bonus').title = `일~육 소계 ${BONUS_AT}점 이상이면 보너스 +${BONUS}`;
 }
 
 /* ───────── 진행 ───────── */
 
 let humanResolve = null;
+const inbox = [];
+let inboxWake = null;
+function nextMsg() {
+  if (inbox.length) return Promise.resolve(inbox.shift());
+  return new Promise((r) => { inboxWake = r; });
+}
+function pushMsg(m) {
+  if (inboxWake) { const w = inboxWake; inboxWake = null; w(m); } else inbox.push(m);
+}
 
 async function run(t) {
   toast(`${cur().hero.name} 선공`, cur() === me() ? '내가 먼저 굴린다' : '상대가 먼저 굴린다');
@@ -238,14 +297,15 @@ async function run(t) {
     S.rolls = 0;
     S.held = [false, false, false, false, false];
     S.pick = null;
-    p.justK = null;
-    S.players.forEach((q) => { q.aiPickK = null; });
+    S.players.forEach((q) => { q.justK = null; q.pickK = null; });
     S.busy = true;
     render();
     await board.gatherAll();
+    if (t !== token) return;
     S.busy = false;
     render();
-    if (p.ai) await aiTurn(p, t);
+    if (p.kind === 'ai') await aiTurn(p, t);
+    else if (p.kind === 'remote') await remoteTurn(p, t);
     else await new Promise((r) => { humanResolve = r; });
     if (t !== token) return;
     await sleep(700);
@@ -254,61 +314,103 @@ async function run(t) {
   if (t === token) finish();
 }
 
-async function rollDice() {
-  S.busy = true;
-  render();
-  const ids = [0, 1, 2, 3, 4].filter((i) => !S.held[i]);
-  S.dice = await board.throwDice(ids);
+/** 굴린 뒤 공통: 말 한마디, 마지막 굴림이면 모두 거치대에 꽂는다 */
+async function afterRoll(vals) {
+  S.dice = vals;
   S.rolls++;
-  S.busy = false;
-  render();
-  // 좋은 패가 나오면 한마디
   const p = cur();
   if (score('yacht', S.dice)) { mood(p, 'smile'); say(p, '이것이 천하통일이다!'); }
-  else if (score('lstr', S.dice) && !p.scores.lstr) { mood(p, 'smile'); say(p, '장사진이 펼쳐졌다!'); }
+  else if (score('lstr', S.dice) && p.scores.lstr === undefined) { mood(p, 'smile'); say(p, '장사진이 펼쳐졌다!'); }
+  if (S.rolls >= 3) {
+    S.held = [true, true, true, true, true];
+    render();
+    await board.holdAll();
+  }
+  S.busy = false;
+  render();
+}
+
+async function rollDice(flick = null) {
+  S.busy = true;
+  S.pick = null;
+  render();
+  const ids = [0, 1, 2, 3, 4].filter((i) => !S.held[i]);
+  const vals = await board.throwDice(ids, flick);
+  if (cur().kind === 'local') send({ t: 'settled', fin: board.finalOf(ids) });
+  await afterRoll(vals);
 }
 
 async function record(p, k) {
   const s = score(k, S.dice);
   const hadBonus = bonusOf(p);
+  if (p.kind === 'local') send({ t: 'record', k });
   p.scores[k] = s;
   p.justK = k;
-  p.aiPickK = null;
+  p.pickK = null;
   S.pick = null;
   render();
   const cat = CATS.find((c) => c.k === k);
   if (k === 'yacht' && s) { play('bell1'); play('bell2', { at: 0.25 }); toast('天下統一', `천하통일! +${s}`); mood(p, 'smile', 2500); }
   else if (s >= 25) { play('coins'); toast(cat.name, `+${s}`); mood(p, 'smile'); }
-  else if (s === 0) { play('miss', { vol: 0.6 }); mood(p, 'hurt'); say(p, p.ai ? '크윽… 버릴 수밖에.' : '아깝다…'); }
+  else if (s === 0) { play('miss', { vol: 0.6 }); mood(p, 'hurt'); say(p, p.kind === 'local' ? '아깝다…' : '크윽… 버릴 수밖에.'); }
   else play('coins', { vol: 0.55 });
   if (!hadBonus && bonusOf(p)) { await sleep(500); play('heal'); toast('보너스!', `소계 ${BONUS_AT}점 달성 +${BONUS}`); }
+}
+
+/** 온라인 상대의 차례: 상대 기기가 보낸 움직임을 그대로 재연한다 */
+async function remoteTurn(p, t) {
+  for (;;) {
+    const m = await nextMsg();
+    if (t !== token) return;
+    if (m.t === 'throw') {
+      S.busy = true;
+      render();
+      const vals = await board.throwDice(m.ids, null, { init: m.init, final: nextMsg().then((x) => x.fin) });
+      if (t !== token) return;
+      await afterRoll(vals);
+    } else if (m.t === 'hold') {
+      S.held[m.i] = m.on;
+      if (m.on) await board.hold(m.i); else await board.unhold(m.i);
+      render();
+    } else if (m.t === 'pick') {
+      p.pickK = m.k;
+      renderSheet();
+    } else if (m.t === 'record') {
+      await record(p, m.k);
+      return;
+    }
+  }
 }
 
 /* ───────── 사람 입력 ───────── */
 
 async function toggleHold(i) {
-  if (!S || cur().ai || S.busy || S.rolls === 0 || S.rolls >= 3) return;
+  if (!myTurn() || S.busy || S.rolls === 0 || S.rolls >= 3) return;
   S.busy = true;
   S.held[i] = !S.held[i];
+  S.pick = null;
+  send({ t: 'hold', i, on: S.held[i] });
   if (S.held[i]) await board.hold(i); else await board.unhold(i);
   S.busy = false;
   render();
 }
 $('#rollBtn').addEventListener('click', () => {
-  if (!S || cur().ai || S.busy || S.rolls >= 3 || S.held.every(Boolean)) return;
+  if (!myTurn() || S.busy || S.rolls >= 3 || S.held.every(Boolean) || board.drag) return;
   rollDice();
 });
-$('#sheetBody').addEventListener('click', async (e) => {
-  const td = e.target.closest('td.prev');
-  if (!td || !S || cur().ai || S.busy) return;
+async function onSheetClick(e) {
+  const td = e.target.closest('.tile.avail');
+  if (!td || !myTurn() || S.busy) return;
   const k = td.dataset.k;
-  if (S.pick !== k) { S.pick = k; play('click', { vol: 0.5 }); renderSheet(); $('#hint').textContent = '한 번 더 누르면 기록합니다.'; return; }
+  if (S.pick !== k) { S.pick = k; play('click', { vol: 0.5 }); send({ t: 'pick', k }); renderSheet(); return; }
   S.busy = true;
   await record(me(), k);
   S.busy = false;
   const r = humanResolve; humanResolve = null;
   if (r) r();
-});
+}
+$('#upper').addEventListener('click', onSheetClick);
+$('#lower').addEventListener('click', onSheetClick);
 
 /* ───────── AI ───────── */
 
@@ -348,29 +450,28 @@ function chooseHold(p, d) {
 }
 
 async function aiTurn(p, t) {
-  await sleep(500);
+  await sleep(400);
   if (Math.random() < 0.25) say(p, ['내 차례다.', '주사위여, 천명을 보여라!', '흠…'][rand(3)], 1400);
   for (let r = 0; r < 3; r++) {
     if (t !== token) return;
     await rollDice();
     if (t !== token) return;
-    await sleep(650);
+    await sleep(450);
     if (r === 2) break;
     const keep = chooseHold(p, S.dice);
     if (keep.every(Boolean)) break; // 이대로가 가장 좋다
-    // 하나씩 골라 잡는 모습을 보여 준다
     for (let i = 0; i < 5; i++) {
       if (S.held[i] === keep[i]) continue;
       S.held[i] = keep[i];
       if (keep[i]) await board.hold(i); else await board.unhold(i);
       render();
-      await sleep(120);
+      await sleep(80);
     }
-    await sleep(400);
+    await sleep(250);
   }
   if (t !== token) return;
   const k = bestCat(p, S.dice).k;
-  p.aiPickK = k;
+  p.pickK = k;
   renderSheet();
   await sleep(700);
   if (t !== token) return;
@@ -380,7 +481,8 @@ async function aiTurn(p, t) {
 /* ───────── 끝 ───────── */
 
 function finish() {
-  const [a, b] = S.players;
+  const a = me();
+  const b = opp();
   const ta = totalOf(a);
   const tb = totalOf(b);
   const win = ta > tb ? a : tb > ta ? b : null;
@@ -391,17 +493,68 @@ function finish() {
     say(win, '천하는 나의 것이다!', 4000);
     play('bell1');
   }
+  const canAgain = !S.online || NET.role === 'host';
   setTimeout(() => {
     openModal(`
       ${win ? `<img class="result-por" src="./portraits/${win.hero.id}_smile.jpg" alt="">` : ''}
       <h2>${win === a ? '승리!' : win ? '패배…' : '무승부'}</h2>
-      <p class="sub">${esc(a.hero.name)} ${ta} : ${tb} ${esc(b.hero.name)}</p>
+      <p class="sub">${esc(label(a))} ${ta} : ${tb} ${esc(label(b))}</p>
       <div class="row">
-        <button class="primary" data-act="again">다시 하기</button>
+        ${canAgain ? '<button class="primary" data-act="again">다시 하기</button>' : '<p class="sub">방장이 다시 시작하면 이어집니다.</p>'}
         <button class="ghost" data-act="home">처음으로</button>
       </div>`);
+    $('#modalSheet').onclick = (e) => {
+      const x = e.target.closest('[data-act]');
+      if (!x) return;
+      if (x.dataset.act === 'home') { leaveRoom(); showStart(); }
+      if (x.dataset.act === 'again') {
+        if (S.online) hostStart();
+        else soloStart();
+      }
+    };
   }, 1500);
 }
+
+/* ───────── 초상 크게 보기 (명언) ───────── */
+
+function quoteLines(id) {
+  const q = QUOTES[id];
+  if (!q) return '';
+  const lines = q.t.split('\n');
+  if (q.by) { lines[0] = `“${lines[0]}`; lines[lines.length - 1] += '”'; }
+  return lines.map((l) => `<span class="ln">${esc(l)}</span>`).join('');
+}
+function fitQuote(el) {
+  const p = el.querySelector('.av-q');
+  if (!p) return;
+  p.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(p).fontSize);
+  const over = () => [...p.children].some((ln) => ln.scrollWidth > p.clientWidth + 1);
+  while (over() && size > 13) { size -= 1; p.style.fontSize = `${size}px`; }
+  p.classList.toggle('wrap', over());
+}
+function showArt(h, nick) {
+  const el = $('#artView');
+  const q = QUOTES[h.id];
+  el.innerHTML = `<figure class="av-fig">
+    <img src="./art/${h.id}.jpg" alt="${esc(h.name)}" onerror="this.src='./portraits/${h.id}.jpg'">
+    <figcaption>
+      <p class="av-q">${quoteLines(h.id)}</p>${q && q.by ? `<p class="av-by">— ${esc(q.by)}</p>` : ''}
+      <span class="av-name"><i>${h.glyph}</i>${esc(h.name)}${nick && nick !== h.name ? ` <small>${esc(nick)}</small>` : ''}</span>
+    </figcaption></figure>`;
+  fitQuote(el);
+  const img = el.querySelector('img');
+  if (!img.complete) img.addEventListener('load', () => fitQuote(el), { once: true });
+  requestAnimationFrame(() => { el.className = 'show'; });
+  play('select', { vol: 0.5 });
+}
+$('#artView').addEventListener('click', () => { $('#artView').className = ''; });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.por[data-pid]');
+  if (!b || !S || b.dataset.pid === '') return;
+  const p = S.players[+b.dataset.pid];
+  if (p) showArt(p.hero, p.nick);
+});
 
 /* ───────── 창 ───────── */
 
@@ -411,70 +564,268 @@ function openModal(html) {
 }
 function closeModal() { $('#modal').hidden = true; }
 
+function soloStart() {
+  const mine = myHero();
+  const others = HEROES.filter((h) => h !== mine);
+  newGame({
+    players: [{ hero: mine, nick: myNick(), kind: 'local' }, { hero: others[rand(others.length)], nick: '', kind: 'ai' }],
+    first: rand(2),
+    field: FIELDS[rand(FIELDS.length)],
+  });
+}
+
 function showStart() {
   token++;
   S = null;
-  let pick = settings.hero && HEROES.some((h) => h.id === settings.hero) ? settings.hero : HEROES[rand(HEROES.length)].id;
-  const paint = () => openModal(`
+  const h = myHero();
+  openModal(`
     <h1>天下骰</h1>
     <h2>천하 야추</h2>
-    <p class="sub">다섯 주사위를 세 번까지 굴려 족보를 채우고, 열두 라운드 뒤 점수로 천하를 다툰다.</p>
-    <div class="heroes">${HEROES.map((h) => `<button class="hero${h.id === pick ? ' on' : ''}" data-hero="${h.id}"><img src="./portraits/${h.id}.jpg" alt=""><span>${h.name}</span></button>`).join('')}</div>
-    <div class="row">
-      <button class="primary" data-act="start">출전</button>
-      <button class="ghost" data-act="rules">규칙</button>
-    </div>
-    <p class="sub">상대 장수는 무작위로 정해집니다.</p>`);
-  paint();
+    <button class="mehero" data-act="art"><img src="./portraits/${h.id}.jpg" alt=""></button>
+    <p class="sub">이 기기의 장수 · <b style="color:var(--gold)">${esc(label({ hero: h, nick: myNick() }))}</b></p>
+    <div class="row col">
+      <button class="primary" data-act="solo">컴퓨터와 대전</button>
+      <div class="row">
+        <button class="ghost" data-act="host">방 만들기</button>
+        <button class="ghost" data-act="join">방 참가</button>
+        <button class="ghost" data-act="rules">규칙</button>
+      </div>
+    </div>`);
   $('#modalSheet').onclick = (e) => {
-    const h = e.target.closest('[data-hero]');
-    if (h) { pick = h.dataset.hero; play('select', { vol: 0.5 }); paint(); return; }
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'start') { settings.hero = pick; saveSettings(); play('draw1'); newGame(pick); }
-    if (a.dataset.act === 'rules') showRules(paint);
+    const act = a.dataset.act;
+    if (act === 'art') showArt(h, myNick());
+    if (act === 'solo') { play('draw1'); soloStart(); }
+    if (act === 'host') showHost();
+    if (act === 'join') showJoin();
+    if (act === 'rules') showRules(showStart);
   };
 }
+
+/* ───────── 온라인 방 ───────── */
+
+let guest = null;   // 방장: 들어온 상대 { id, nick, hero }
+
+const nickField = () => `<label class="nick">닉네임 <input id="nickIn" maxlength="10" value="${esc(myNick())}" placeholder="${esc(myHero().name)}"></label>`;
+function bindNick() {
+  const inp = $('#nickIn');
+  if (!inp) return;
+  inp.addEventListener('input', () => { settings.nick = inp.value.trim() === myHero().name ? '' : inp.value.trim(); saveSettings(); });
+}
+function leaveRoom() { guest = null; if (NET && NET.role) NET.close(); }
+
+function showHost() {
+  if (!NET || !NET.available()) { toast('온라인을 쓸 수 없는 브라우저입니다'); return; }
+  leaveRoom();
+  const paint = (code) => openModal(`
+    <h2>방 만들기</h2>
+    ${nickField()}
+    <p class="sub">상대에게 이 코드를 알려 주세요.</p>
+    <div class="roomcode">${code ? esc(code) : '····'}</div>
+    ${code ? '<button class="ghost invite" data-act="invite">🔗 초대하기 (링크 보내기)</button>' : ''}
+    <div class="vsrow">
+      <figure><img src="./portraits/${myHero().id}.jpg" alt=""><figcaption>${esc(label({ hero: myHero(), nick: myNick() }))}</figcaption></figure>
+      <span class="vs">VS</span>
+      <figure class="${guest ? '' : 'wait'}"><img src="./portraits/${guest ? guest.hero.id : 'huatuo'}.jpg" alt=""><figcaption>${guest ? esc(label(guest)) : '기다리는 중…'}</figcaption></figure>
+    </div>
+    <p class="err" id="netErr"></p>
+    <div class="row">
+      <button class="primary" data-act="go" ${guest ? '' : 'disabled'}>시작</button>
+      <button class="ghost" data-act="back">나가기</button>
+    </div>`);
+  paint(null);
+  bindNick();
+  hostUI = { paint: () => { paint(NET.code); bindNick(); } };
+  $('#modalSheet').onclick = (e) => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    if (a.dataset.act === 'go' && guest) hostStart();
+    if (a.dataset.act === 'invite') invite(NET.code);
+    if (a.dataset.act === 'back') { hostUI = null; leaveRoom(); showStart(); }
+  };
+  NET.host();
+}
+let hostUI = null;
+let joinUI = null;
+
+/** 방장이 판을 시작한다 (다시 하기도 이것) */
+function hostStart() {
+  if (!guest) { toast('상대가 없습니다'); return; }
+  hostUI = null;
+  const mine = { hero: myHero(), nick: myNick() };
+  // 같은 장수면 참가자는 다음 장수로
+  let gh = guest.hero;
+  if (gh.id === mine.hero.id) gh = HEROES[(HEROES.indexOf(gh) + 1) % HEROES.length];
+  const players = [{ hero: mine.hero.id, nick: mine.nick }, { hero: gh.id, nick: guest.nick }];
+  const first = rand(2);
+  const field = FIELDS[rand(FIELDS.length)];
+  NET.broadcast({ t: 'start', players, first, field });
+  play('draw1');
+  newGame({
+    players: [{ hero: mine.hero, nick: mine.nick, kind: 'local' }, { hero: gh, nick: guest.nick, kind: 'remote' }],
+    first, field, myIdx: 0, online: true,
+  });
+}
+
+/** 초대 링크: 열면 바로 그 방에 참가한다 */
+async function invite(code) {
+  if (!code) return;
+  const url = `${location.origin}${location.pathname}?room=${code}`;
+  const text = `천하 야추 한 판 하자! 방 코드 ${code}`;
+  try {
+    if (navigator.share) { await navigator.share({ title: '천하 야추', text, url }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('링크를 복사했습니다', '메신저에 붙여 넣어 보내세요'); }
+  catch (e) { prompt('이 링크를 복사해 보내세요', url); }
+}
+
+function showJoin(preset = '') {
+  if (!NET || !NET.available()) { toast('온라인을 쓸 수 없는 브라우저입니다'); return; }
+  leaveRoom();
+  openModal(`
+    <h2>방 참가</h2>
+    ${nickField()}
+    <p class="sub">방장에게 받은 네 글자 코드를 넣으세요.</p>
+    <input class="codein" id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(preset)}">
+    <p class="err" id="netErr"></p>
+    <div class="row">
+      <button class="primary" data-act="go">참가</button>
+      <button class="ghost" data-act="back">나가기</button>
+    </div>`);
+  bindNick();
+  joinUI = true;
+  const go = () => {
+    const code = $('#codeIn').value.trim().toUpperCase();
+    if (code.length !== 4) { $('#netErr').textContent = '코드 네 글자를 넣으세요.'; return; }
+    $('#netErr').textContent = '연결하는 중…';
+    NET.join(code, { nick: myNick(), hero: myHero().id });
+  };
+  $('#codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  if (preset) go();
+  $('#modalSheet').onclick = (e) => {
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    if (a.dataset.act === 'go') go();
+    if (a.dataset.act === 'back') { joinUI = null; leaveRoom(); showStart(); }
+  };
+}
+
+if (NET) {
+  NET.on('hostReady', () => { if (hostUI) hostUI.paint(); });
+  NET.on('join', (id, meta) => {
+    if (guest || S) { NET.drop(id); return; }       // 1:1 이라 한 명만
+    guest = { id, nick: String(meta.nick || '').slice(0, 10), hero: heroById(meta.hero) };
+    if (!guest.nick) guest.nick = guest.hero.name;
+    play('select');
+    if (hostUI) hostUI.paint();
+  });
+  NET.on('leave', (id) => {
+    if (!guest || guest.id !== id) return;
+    guest = null;
+    if (S && S.online) { token++; S = null; openModal('<h2>상대가 나갔습니다</h2><div class="row"><button class="primary" data-act="home">처음으로</button></div>'); $('#modalSheet').onclick = () => { leaveRoom(); showStart(); }; }
+    else if (hostUI) hostUI.paint();
+  });
+  NET.on('connected', () => {
+    if (joinUI) { $('#netErr').textContent = '연결됐습니다. 방장이 시작하기를 기다리는 중…'; play('select'); }
+  });
+  NET.on('closed', () => {
+    token++; S = null;
+    openModal('<h2>방장과 연결이 끊겼습니다</h2><div class="row"><button class="primary" data-act="home">처음으로</button></div>');
+    $('#modalSheet').onclick = () => { leaveRoom(); showStart(); };
+  });
+  NET.on('error', (msg) => { const el = $('#netErr'); if (el) el.textContent = msg; else toast(msg); });
+  NET.on('msg', (from, d) => {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'start' && NET.role === 'guest') {
+      joinUI = null;
+      const ps = d.players.map((p, k) => ({ hero: heroById(p.hero), nick: String(p.nick || '').slice(0, 10), kind: k === 1 ? 'local' : 'remote' }));
+      play('draw1');
+      newGame({ players: ps, first: d.first ? 1 : 0, field: FIELDS.includes(d.field) ? d.field : FIELDS[0], myIdx: 1, online: true });
+      return;
+    }
+    if (d.t === 'chat') { if (S && S.online) showChat(opp(), String(d.text || '').slice(0, 40)); return; }
+    if (S && S.online) pushMsg(d);
+  });
+}
+
 function showRules(back) {
   openModal(`
     <h2>규칙</h2>
     <div class="rules">
-      <p>차례마다 주사위 5개를 <b>최대 3번</b> 굴립니다. 굴린 뒤 남길 주사위를 눌러 잡아 두면(固) 나머지만 다시 굴립니다.</p>
-      <p>굴린 뒤 언제든 점수표에서 <b>빈 족보 하나</b>를 골라 기록합니다. 맞지 않는 족보에 쓰면 0점입니다. 열두 칸을 다 채우면 끝납니다.</p>
+      <p>차례마다 주사위 5개를 <b>최대 3번</b> 굴립니다. <b>컵을 잡고 흔든 뒤 놓으면</b> 그 방향으로 던집니다(굴리기 버튼도 됩니다).</p>
+      <p>남길 주사위를 누르면 앞쪽 거치대에 꽂히고, 다음에는 나머지만 굴립니다. 세 번째 굴림 뒤에는 모두 꽂힙니다.</p>
+      <p>굴린 뒤 언제든 점수표에서 <b>빈 족보 하나</b>를 두 번 눌러 기록합니다. 맞지 않는 족보에 쓰면 0점입니다. 열두 칸을 다 채우면 끝납니다.</p>
       <p><b>일~육</b>의 소계가 ${BONUS_AT}점 이상이면 보너스 <b>+${BONUS}</b>.</p>
       ${CATS.filter((c) => !c.face).map((c) => `<p><b>${c.han} ${c.name}</b> — ${c.desc}</p>`).join('')}
-      <p style="margin-top:14px;font-size:12px">출처 — 장수 초상·전장 그림: Animagine XL 4.0 으로 직접 만든 그림 · 효과음: Stable Audio Open 1.0 으로 직접 만든 소리 (Powered by Stability AI) · 배경 음악: silvermansound.com (CC BY 4.0) · 3D: three.js, cannon-es (MIT)</p>
+      <p>장수는 기기마다 정해집니다. 초상을 누르면 원화와 명언을 볼 수 있습니다.</p>
+      <p style="margin-top:14px;font-size:12px">출처 — 장수 초상·원화·전장 그림: Animagine XL 4.0 으로 직접 만든 그림 · 효과음: Stable Audio Open 1.0 으로 직접 만든 소리 (Powered by Stability AI) · 배경 음악: silvermansound.com (CC BY 4.0) · 3D: three.js, cannon-es (MIT) · 온라인: PeerJS (MIT)</p>
     </div>
     <div class="row"><button class="primary" data-act="back">돌아가기</button></div>`);
   $('#modalSheet').onclick = (e) => { if (e.target.closest('[data-act="back"]')) back(); };
 }
 
-$('#modal').addEventListener('click', (e) => {
-  const a = e.target.closest('[data-act]');
-  if (!a || !S) return;
-  if (a.dataset.act === 'again') newGame(me().hero.id);
-  if (a.dataset.act === 'home') showStart();
-});
 $('#menuBtn').addEventListener('click', () => {
   if (!S) return;
   openModal(`
     <h2>처음으로 돌아갈까요?</h2>
-    <p class="sub">지금 판은 사라집니다.</p>
+    <p class="sub">지금 판은 사라집니다${S.online ? ' (방에서도 나갑니다)' : ''}.</p>
     <div class="row"><button class="primary" data-act="home2">처음으로</button><button class="ghost" data-act="stay">계속하기</button></div>`);
   $('#modalSheet').onclick = (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'home2') showStart();
-    else closeModal();
+    if (a.dataset.act === 'home2') { leaveRoom(); showStart(); } else closeModal();
   };
 });
+/* ───────── 채팅 (온라인) ───────── */
+function showChat(p, text) {
+  if (!text.trim()) return;
+  // 판 오른쪽, 차례 초상 아래에 보낸 사람 초상 + 왼쪽으로 펼쳐지는 말풍선
+  let feed = $('#chatFeed');
+  if (!feed) { feed = document.createElement('div'); feed.id = 'chatFeed'; $('#stage').appendChild(feed); }
+  const row = document.createElement('div');
+  row.className = `cmsg ${p === me() ? 'me' : 'ai'}`;
+  row.innerHTML = `<span class="ctext"></span><img src="./portraits/${p.hero.id}.jpg" alt="">`;
+  row.querySelector('.ctext').textContent = text;
+  feed.appendChild(row);
+  while (feed.children.length > 3) feed.firstChild.remove();
+  setTimeout(() => { row.classList.add('out'); setTimeout(() => row.remove(), 400); }, 5000);
+  if (p !== me()) play('click', { vol: 0.6, rate: 1.6 });
+}
+$('#chatBtn').addEventListener('click', () => {
+  const bar = $('#chatBar');
+  bar.hidden = !bar.hidden;
+  if (!bar.hidden) $('#chatIn').focus();
+});
+$('#chatBar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = $('#chatIn');
+  const text = inp.value.trim().slice(0, 40);
+  if (!text || !S || !S.online) return;
+  send({ t: 'chat', text });
+  showChat(me(), text);
+  inp.value = '';
+  $('#chatBar').hidden = true;
+});
+
 $('#musicBtn').addEventListener('click', () => { settings.music = !settings.music; saveSettings(); musicSync(); });
 $('#soundBtn').addEventListener('click', () => { settings.sound = !settings.sound; saveSettings(); musicSync(); });
 
 board = new Board($('#tray'), { onDieClick: (i) => toggleHold(i), sound: boardSound });
+board.canGrab = () => myTurn() && !S.busy && S.rolls < 3 && !S.held.every(Boolean);
+board.onThrow = (vel) => { if (myTurn()) rollDice(vel); };
+board.onSpawn = (ids, init) => { if (myTurn()) send({ t: 'throw', ids, init }); };
 document.body.style.setProperty('--field', `url("./bg/${FIELDS[rand(FIELDS.length)]}.jpg")`);
 musicSync();
 showStart();
+// 초대 링크로 들어왔으면 바로 그 방에 참가
+{
+  const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  if (room.length === 4) {
+    history.replaceState(null, '', location.pathname);
+    showJoin(room);
+  }
+}
 
 // 시험용 (콘솔)
-window.__y = { get S() { return S; }, newGame, score, totalOf, filled, me: () => me(), cur: () => cur(), get board() { return board; }, sleep };
+window.__y = { get S() { return S; }, soloStart, newGame, score, totalOf, filled, me: () => me(), cur: () => cur(), get board() { return board; }, sleep, myHero };

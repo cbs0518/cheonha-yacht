@@ -4,7 +4,7 @@
 
 ## 장수 초상·전장 그림 — Animagine XL 4.0 으로 생성
 
-`portraits/`, `bg/`, `icons/`: 로컬 GPU에서 **Animagine XL 4.0** (Cagliostro Research Lab)으로 직접 만든 그림입니다.
+`portraits/`, `art/`, `bg/`, `icons/`: 로컬 GPU에서 **Animagine XL 4.0** (Cagliostro Research Lab)으로 직접 만든 그림입니다.
 모델 라이선스: CreativeML Open RAIL++-M. 실존 인물·기존 작품의 그림을 베끼지 않은 창작 캐릭터입니다.
 
 ## 효과음 — Stable Audio Open 1.0 으로 생성
@@ -25,3 +25,9 @@
 
 - `vendor/three.module.min.js`: three.js r160 — MIT License, © three.js authors (`vendor/three.LICENSE`)
 - `vendor/cannon-es.js`: cannon-es 0.20.0 — MIT License, © cannon.js authors (`vendor/cannon-es.LICENSE`)
+- `vendor/addons/`: three.js 예제 모듈(RoundedBoxGeometry, RoomEnvironment) — 같은 MIT License
+
+## 온라인 대전 (MIT)
+
+`vendor/peerjs.min.js`: PeerJS 1.5.5 — MIT License, © Michelle Bu and Eric Zhang (`vendor/peerjs.LICENSE`).
+처음 서로 찾을 때만 PeerJS 공개 중개 서버(0.peerjs.com)를 쓰고, 게임 데이터는 기기끼리 직접 오갑니다.
