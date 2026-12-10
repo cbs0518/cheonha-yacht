@@ -264,3 +264,13 @@ td.v.ai-pick { background: rgba(200, 67, 47, .35); }
   :root { --die: 72px; }
   #tray { height: 290px; }
 }
+
+/* 3D 판: 캔버스가 그리므로 테두리·배경은 없앤다 */
+#tray {
+  height: 330px; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible;
+  perspective: none; touch-action: manipulation;
+}
+#tray::after { display: none; }
+#tray canvas { display: block; }
+@media (max-width: 400px) { #tray { height: 290px; } }
+@media (min-width: 600px) { #tray { height: 400px; } }

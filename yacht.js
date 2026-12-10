@@ -1,4 +1,4 @@
-'use strict';
+import { Board } from './board3d.js';
 /* 천하 야추 (天下骰) — 다섯 주사위로 족보를 채워 점수를 겨루는 1:1 대전.
  * 천하쟁패의 장수 초상·전장 그림·효과음을 그대로 가져다 쓴다(./portraits, ./bg, ./sounds). */
 
@@ -103,50 +103,14 @@ function musicSync() {
 document.addEventListener('visibilitychange', musicSync);
 ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => { audioInit(); musicSync(); }, { once: false, passive: true }));
 
-/* ───────── 3D 주사위 ───────── */
+/* ───────── 3D 판 (물리) ───────── */
 
-// 3x3 칸 중 눈이 찍히는 자리 (1=왼쪽 위 … 9=오른쪽 아래)
-const PIPS = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
-// 그 눈이 정면(위에서 내려다보는 쪽)으로 오게 하는 정육면체 회전 [rotateX, rotateY]
-const FACE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
-const VIEW = 'rotateX(-14deg)'; // 판을 살짝 위에서 내려다보는 각도
-
-const dieRot = [];
-function faceHTML(v) {
-  return `<div class="face f${v}">${PIPS[v].map((p) => `<i style="grid-row:${Math.ceil(p / 3)};grid-column:${((p - 1) % 3) + 1}"></i>`).join('')}</div>`;
-}
-function buildDice() {
-  $('#dice').innerHTML = [0, 1, 2, 3, 4].map((i) => `
-    <div class="die" data-i="${i}">
-      <div class="shadow"></div>
-      <div class="cube">${[1, 2, 3, 4, 5, 6].map(faceHTML).join('')}</div>
-      <span class="seal">固</span>
-    </div>`).join('');
-  for (let i = 0; i < 5; i++) {
-    dieRot[i] = { rx: 0, ry: 0, rz: 0 };
-    setDie(i, 1 + rand(6), false);
-  }
-}
-/** prev 이상이면서 base 와 같은 방향(360 배수 차이)인 가장 작은 각 + 추가로 turns 바퀴 */
-function nextAngle(prev, base, turns) {
-  let a = base + 360 * Math.ceil((prev - base) / 360);
-  return a + 360 * turns;
-}
-function setDie(i, v, spin) {
-  const el = $(`.die[data-i="${i}"]`);
-  const cube = el.querySelector('.cube');
-  const r = dieRot[i];
-  const [bx, by] = FACE_ROT[v];
-  if (spin) {
-    r.rx = nextAngle(r.rx, bx, 1 + rand(2));
-    r.ry = nextAngle(r.ry, by, 1 + rand(2));
-    r.rz = rand(25) - 12;
-  } else {
-    cube.style.transition = 'none';
-    r.rx = bx; r.ry = by; r.rz = rand(17) - 8;
-  }
-  cube.style.transform = `${VIEW} rotateZ(${r.rz}deg) rotateX(${r.rx}deg) rotateY(${r.ry}deg)`;
-  if (!spin) { void cube.offsetWidth; cube.style.transition = ''; }
+let board = null;
+function boardSound(kind, v) {
+  if (kind === 'hit') play(v > 0.5 ? 'thud' : 'plank', { vol: 0.15 + v * 0.55, rate: 1.5 + Math.random() * 0.4 });
+  else if (kind === 'shake') { for (let k = 0; k < 7; k++) play('click', { vol: 0.35, rate: 1.3 + Math.random() * 0.5, at: 0.26 + k * 0.1 }); }
+  else if (kind === 'throw') play('whoosh', { vol: 0.5 });
+  else if (kind === 'hold') play('select', { vol: 0.5 });
 }
 
 /* ───────── 게임 상태 ───────── */
@@ -173,7 +137,6 @@ function newGame(myId) {
   document.body.style.setProperty('--field', `url("./bg/${FIELDS[rand(FIELDS.length)]}.jpg")`);
   token++;
   closeModal();
-  buildDice();
   setPortrait(S.players[0], '');
   setPortrait(S.players[1], '');
   $('#plMe .pname').textContent = mine.name;
@@ -228,9 +191,6 @@ function render() {
   const round = Math.min(12, filled(p) + 1);
   $('#turnBanner').textContent = `${round} / 12 라운드 · ${myTurn ? '나의 차례' : `${p.hero.name}의 차례`}`;
 
-  // 주사위 잡기 표시
-  document.querySelectorAll('.die').forEach((el, i) => el.classList.toggle('held', S.held[i]));
-  $('#dice').classList.toggle('locked', !myTurn || S.rolls === 0 || S.rolls >= 3 || S.busy);
 
   // 남은 굴리기
   $('#rollsLeft').innerHTML = [0, 1, 2].map((k) => `<i class="${k < S.rolls ? 'used' : ''}"></i>`).join('');
@@ -280,6 +240,10 @@ async function run(t) {
     S.pick = null;
     p.justK = null;
     S.players.forEach((q) => { q.aiPickK = null; });
+    S.busy = true;
+    render();
+    await board.gatherAll();
+    S.busy = false;
     render();
     if (p.ai) await aiTurn(p, t);
     else await new Promise((r) => { humanResolve = r; });
@@ -293,25 +257,8 @@ async function run(t) {
 async function rollDice() {
   S.busy = true;
   render();
-  play('whoosh', { vol: 0.5 });
-  const rolled = [];
-  for (let i = 0; i < 5; i++) {
-    if (S.held[i]) continue;
-    S.dice[i] = 1 + rand(6);
-    rolled.push(i);
-    const el = $(`.die[data-i="${i}"]`);
-    el.style.setProperty('--tx', `${rand(140) - 70}px`);
-    el.style.animationDelay = `${rand(120)}ms`;
-    el.classList.remove('rolling'); void el.offsetWidth;
-    el.classList.add('rolling');
-    setDie(i, S.dice[i], true);
-  }
-  // 판에 떨어지는 소리: 주사위마다 살짝 어긋나게 두어 번
-  rolled.forEach((_, k) => {
-    play('thud', { vol: 0.35, rate: 1.6, at: 0.45 + k * 0.03 });
-    play('plank', { vol: 0.18, rate: 1.8, at: 0.78 + k * 0.025 });
-  });
-  await sleep(1150);
+  const ids = [0, 1, 2, 3, 4].filter((i) => !S.held[i]);
+  S.dice = await board.throwDice(ids);
   S.rolls++;
   S.busy = false;
   render();
@@ -339,14 +286,14 @@ async function record(p, k) {
 
 /* ───────── 사람 입력 ───────── */
 
-$('#dice').addEventListener('click', (e) => {
-  const d = e.target.closest('.die');
-  if (!d || !S || cur().ai || S.busy || S.rolls === 0 || S.rolls >= 3) return;
-  const i = +d.dataset.i;
+async function toggleHold(i) {
+  if (!S || cur().ai || S.busy || S.rolls === 0 || S.rolls >= 3) return;
+  S.busy = true;
   S.held[i] = !S.held[i];
-  play('select', { vol: 0.5, rate: S.held[i] ? 1.1 : 0.9 });
+  if (S.held[i]) await board.hold(i); else await board.unhold(i);
+  S.busy = false;
   render();
-});
+}
 $('#rollBtn').addEventListener('click', () => {
   if (!S || cur().ai || S.busy || S.rolls >= 3 || S.held.every(Boolean)) return;
   rollDice();
@@ -415,9 +362,9 @@ async function aiTurn(p, t) {
     for (let i = 0; i < 5; i++) {
       if (S.held[i] === keep[i]) continue;
       S.held[i] = keep[i];
-      play('select', { vol: 0.4 });
+      if (keep[i]) await board.hold(i); else await board.unhold(i);
       render();
-      await sleep(260);
+      await sleep(120);
     }
     await sleep(400);
   }
@@ -496,7 +443,7 @@ function showRules(back) {
       <p>굴린 뒤 언제든 점수표에서 <b>빈 족보 하나</b>를 골라 기록합니다. 맞지 않는 족보에 쓰면 0점입니다. 열두 칸을 다 채우면 끝납니다.</p>
       <p><b>일~육</b>의 소계가 ${BONUS_AT}점 이상이면 보너스 <b>+${BONUS}</b>.</p>
       ${CATS.filter((c) => !c.face).map((c) => `<p><b>${c.han} ${c.name}</b> — ${c.desc}</p>`).join('')}
-      <p style="margin-top:14px;font-size:12px">출처 — 장수 초상·전장 그림: Animagine XL 4.0 으로 직접 만든 그림 · 효과음: Stable Audio Open 1.0 으로 직접 만든 소리 (Powered by Stability AI) · 배경 음악: silvermansound.com (CC BY 4.0)</p>
+      <p style="margin-top:14px;font-size:12px">출처 — 장수 초상·전장 그림: Animagine XL 4.0 으로 직접 만든 그림 · 효과음: Stable Audio Open 1.0 으로 직접 만든 소리 (Powered by Stability AI) · 배경 음악: silvermansound.com (CC BY 4.0) · 3D: three.js, cannon-es (MIT)</p>
     </div>
     <div class="row"><button class="primary" data-act="back">돌아가기</button></div>`);
   $('#modalSheet').onclick = (e) => { if (e.target.closest('[data-act="back"]')) back(); };
@@ -524,7 +471,10 @@ $('#menuBtn').addEventListener('click', () => {
 $('#musicBtn').addEventListener('click', () => { settings.music = !settings.music; saveSettings(); musicSync(); });
 $('#soundBtn').addEventListener('click', () => { settings.sound = !settings.sound; saveSettings(); musicSync(); });
 
-buildDice();
+board = new Board($('#tray'), { onDieClick: (i) => toggleHold(i), sound: boardSound });
 document.body.style.setProperty('--field', `url("./bg/${FIELDS[rand(FIELDS.length)]}.jpg")`);
 musicSync();
 showStart();
+
+// 시험용 (콘솔)
+window.__y = { get S() { return S; }, newGame, score, totalOf, filled, me: () => me(), cur: () => cur(), get board() { return board; }, sleep };

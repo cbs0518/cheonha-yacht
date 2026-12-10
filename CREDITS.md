@@ -20,3 +20,8 @@
 ## 규칙
 
 야추(Yacht)는 오래된 전통 주사위 놀이로, 규칙 자체에는 저작권이 없습니다. 족보 이름 일부는 삼국지풍으로 새로 붙였습니다.
+
+## 3D·물리 라이브러리 (MIT)
+
+- `vendor/three.module.min.js`: three.js r160 — MIT License, © three.js authors (`vendor/three.LICENSE`)
+- `vendor/cannon-es.js`: cannon-es 0.20.0 — MIT License, © cannon.js authors (`vendor/cannon-es.LICENSE`)
