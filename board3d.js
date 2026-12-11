@@ -615,6 +615,8 @@ export class Board {
   }
   /** 확정 버튼을 놓을 자리: 판 안쪽 위 가운데 */
   confirmSpot() { return this.screenOf(0, 0, TRAY.z0 + 0.9); }
+  /** 차례 표시를 놓을 자리: 판 윗테 바로 위 가운데 */
+  turnSpot() { return this.screenOf(0, TRAY.wall, TRAY.z0 - TRAY.frame); }
   async sweep() {
     this.setConfirm(false);
     await this.cupInNow();

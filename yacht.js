@@ -284,6 +284,33 @@ function say(p, text, ms = 1800) {
   clearTimeout(b._t);
   b._t = setTimeout(() => { b.hidden = true; }, ms);
 }
+/** 천하통일(야추): 화면 가득 큰 글씨 + 금빛 폭발·불꽃·흔들림 */
+function yachtFx(p) {
+  const fx = document.createElement('div');
+  fx.id = 'yachtFx';
+  fx.innerHTML = `<div class="flash"></div><div class="rays"></div><div class="ring"></div><div class="ring r2"></div>
+    <div class="title"><b>天下統一</b><span>천하통일</span><small>${esc(label(p))}</small></div>`;
+  // 금빛 불꽃 조각
+  const N = 70;
+  for (let k = 0; k < N; k++) {
+    const sp = document.createElement('i');
+    const a = (k / N) * Math.PI * 2 + Math.random() * 0.3;
+    const d = 30 + Math.random() * 55;   // vmin
+    sp.style.setProperty('--dx', `${Math.cos(a) * d}vmin`);
+    sp.style.setProperty('--dy', `${Math.sin(a) * d}vmin`);
+    sp.style.setProperty('--r', `${Math.random() * 720 - 360}deg`);
+    sp.style.setProperty('--s', `${0.6 + Math.random() * 1.1}`);
+    sp.style.animationDelay = `${0.15 + Math.random() * 0.25}s`;
+    if (k % 3 === 0) sp.className = 'red';
+    fx.appendChild(sp);
+  }
+  document.body.appendChild(fx);
+  document.body.classList.add('shake');
+  play('bell1'); play('bell2', { at: 0.2 }); play('coins', { at: 0.35 }); play('heal', { at: 0.5, vol: 0.7 });
+  setTimeout(() => document.body.classList.remove('shake'), 600);
+  return new Promise((r) => setTimeout(() => { fx.classList.add('out'); setTimeout(() => { fx.remove(); r(); }, 450); }, 2300));
+}
+
 function toast(text, sub = '') {
   const t = $('#toast');
   t.innerHTML = `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
@@ -308,7 +335,7 @@ function render() {
   const tt = $('#turnTag');
   tt.textContent = mine ? '내 차례' : '상대 차례';
   tt.className = mine ? 'mine' : 'theirs';
-  { const rb = $('#roundBox'); tt.style.left = `${rb.offsetLeft}px`; tt.style.top = `${rb.offsetTop + rb.offsetHeight + 6}px`; }
+  placeTurnTag();
   const tb = $('#turnBox');
   tb.classList.toggle('ai', p !== me());
   $('#turnName').textContent = label(p);
@@ -402,7 +429,7 @@ async function afterRoll(vals) {
   S.rolls++;
   S.gathered = false;
   const p = cur();
-  if (score('yacht', S.dice)) { mood(p, 'smile'); say(p, '이것이 천하통일이다!'); }
+  if (score('yacht', S.dice)) { mood(p, 'smile', 3000); say(p, '이것이 천하통일이다!', 3000); await yachtFx(p); }
   else if (score('lstr', S.dice) && p.scores.lstr === undefined) { mood(p, 'smile'); say(p, '장사진이 펼쳐졌다!'); }
   if (S.rolls >= 3) {
     S.held = [true, true, true, true, true];
@@ -1002,6 +1029,13 @@ $('#chatBar').addEventListener('submit', (e) => {
 board = new Board($('#tray'), { onDieClick: (i) => toggleHold(i), sound: boardSound });
 board.canGrab = () => myTurn() && !S.busy && holdPending === 0 && S.rolls < 3 && !S.held.every(Boolean) && (S.rolls === 0 || S.gathered);
 board.canHold = () => myTurn() && !S.busy && S.rolls > 0 && S.rolls < 3 && !S.gathered;
+function placeTurnTag() {
+  const tt = $('#turnTag');
+  const p = board.turnSpot();
+  tt.style.left = `${Math.round(p.x)}px`;
+  tt.style.top = `${Math.round(p.y)}px`;
+}
+addEventListener('resize', () => requestAnimationFrame(placeTurnTag));
 function placeOk() {
   const b = $('#okBtn');
   if (b.hidden) return;
@@ -1040,4 +1074,4 @@ showStart();
 }
 
 // 시험용 (콘솔)
-window.__y = { get S() { return S; }, soloStart, newGame, score, totalOf, filled, me: () => me(), cur: () => cur(), get board() { return board; }, sleep, myHero };
+window.__y = { yachtFx: (p) => yachtFx(p), get S() { return S; }, soloStart, newGame, score, totalOf, filled, me: () => me(), cur: () => cur(), get board() { return board; }, sleep, myHero };
