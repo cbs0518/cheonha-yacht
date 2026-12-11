@@ -305,6 +305,10 @@ function render() {
   $('#roundNo').textContent = Math.min(12, filled(p) + 1);
   $('#rollsLeft').innerHTML = [0, 1, 2].map((k) => `<i class="${k < S.rolls ? 'used' : ''}"></i>`).join('');
   $('#rollsTxt').textContent = `남은 굴리기 ${3 - S.rolls}`;
+  const tt = $('#turnTag');
+  tt.textContent = mine ? '내 차례' : '상대 차례';
+  tt.className = mine ? 'mine' : 'theirs';
+  { const rb = $('#roundBox'); tt.style.left = `${rb.offsetLeft}px`; tt.style.top = `${rb.offsetTop + rb.offsetHeight + 6}px`; }
   const tb = $('#turnBox');
   tb.classList.toggle('ai', p !== me());
   $('#turnName').textContent = label(p);
@@ -416,7 +420,6 @@ async function rollDice(flick = null) {
   render();
   const ids = [0, 1, 2, 3, 4].filter((i) => !S.held[i]);
   const vals = await board.throwDice(ids, flick);
-  if (cur().kind === 'local') send({ t: 'settled', fin: board.finalOf(ids) });
   await afterRoll(vals);
 }
 
@@ -1023,6 +1026,7 @@ board.onConfirm = async () => {
 };
 board.onThrow = (vel) => { if (myTurn()) rollDice(vel); };
 board.onSpawn = (ids, init) => { if (myTurn()) send({ t: 'throw', ids, init }); };
+board.onSettled = (ids, fin) => { if (myTurn()) send({ t: 'settled', fin }); };
 document.body.style.setProperty('--field', `url("./bg/${FIELDS[rand(FIELDS.length)]}.jpg")`);
 musicSync();
 showStart();

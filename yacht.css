@@ -799,3 +799,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 #okBtn:hover { filter: brightness(1.12); }
 #okBtn:active { transform: translate(-50%, -50%) scale(.95); }
+/* 좌측 상단 라운드 표시 밑: 내 차례(초록) / 상대 차례(빨강) */
+#turnTag {
+  position: absolute; z-index: 6; pointer-events: none;
+  padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: .02em;
+  background: rgba(15, 9, 6, .72); border: 1px solid currentColor;
+}
+#turnTag.mine { color: #5fd47a; }
+#turnTag.theirs { color: #ff5a4e; }
+#turnTag:empty { display: none; }

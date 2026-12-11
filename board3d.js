@@ -1018,7 +1018,7 @@ export class Board {
     if (remote) {
       // 상대 기기에서 멈춘 자세 그대로 맞춘다 (물리는 기기마다 조금씩 다를 수 있으니)
       const fin = await remote.final;
-      await this.tween(260, (t) => {
+      await this.tween(200, (t) => {
         ids.forEach((i, k) => {
           const f = fin[k];
           this.dice[i].position.lerp(new THREE.Vector3(...f.p), t);
@@ -1032,10 +1032,13 @@ export class Board {
         this.values[i] = f.v;
       });
       this.syncFromPhysics();
+      await sleep(300);
       await this.lineUp();
       return this.values.slice();
     }
     ids.forEach((i) => { this.values[i] = this.topOf(this.dice[i].quaternion).v; });
+    // 줄 세우기 전, 떨어진 그대로의 자세를 상대에게 보낸다 (상대 화면도 같은 눈으로 멈춘 뒤 줄 선다)
+    if (this.onSettled) this.onSettled(ids, this.finalOf(ids));
     // 어디에 떨어졌는지 잠깐 보여 준 뒤 한 줄로 늘어놓는다
     await sleep(380);
     await this.lineUp();
@@ -1230,8 +1233,9 @@ export class Board {
     this.state[i] = 'tray';
     this.sound('hold');
     this.setGlow();
-    // 원래 줄 자리로 돌아간다
-    const p1 = this.rowPos[i] || this.rowSpot(i);
+    // 원래 줄 자리로 돌아가되, 다른 주사위가 차지했으면 가장 가까운 빈 줄 자리로
+    const p1 = this.freeRowSpot(i);
+    this.rowPos[i] = p1.clone();
     const q1 = this.uprightQuat(this.values[i]);
     await this.hop(i, p1, q1, 260, 1.2);
     const b = this.bodies[i];
@@ -1240,6 +1244,17 @@ export class Board {
     b.velocity.setZero(); b.angularVelocity.setZero();
     this.addBody(i);
     b.sleep();
+  }
+  freeRowSpot(i) {
+    const want = this.rowPos[i] || this.rowSpot(i);
+    const taken = [0, 1, 2, 3, 4].filter((j) => j !== i && this.state[j] === 'tray')
+      .map((j) => this.rowPos[j] || this.dice[j].position);
+    const cands = [0, 1, 2, 3, 4].map((k) => new THREE.Vector3((k - 2) * 1.45 - 0.35, D / 2, 0.85));
+    cands.unshift(new THREE.Vector3(want.x, D / 2, want.z));
+    const free = cands.filter((c) => taken.every((p) => Math.hypot(p.x - c.x, p.z - c.z) > 1.35));
+    if (!free.length) { const f = this.freeSpot(i); return new THREE.Vector3(f.x, D / 2, f.z); }
+    free.sort((a, b) => a.distanceTo(want) - b.distanceTo(want));
+    return free[0];
   }
   freeSpot(self) {
     for (let k = 0; k < 80; k++) {
