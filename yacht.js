@@ -1068,6 +1068,18 @@ function placeTurnTag() {
   const p = board.turnSpot();
   tt.style.left = `${Math.round(p.x)}px`;
   tt.style.top = `${Math.round(p.y)}px`;
+  // 판 위 빈 공간이 모자라면(맨 위 줄과 겹치면) 판 안쪽 윗부분으로
+  tt.classList.remove('inside');
+  const tr = tt.getBoundingClientRect();
+  const bars = ['#roundBox', '#topChat', '#turnBox', '.menuwrap'].map((q) => $(q)).filter((e) => e && e.offsetParent);
+  const hit = bars.some((e) => { const r = e.getBoundingClientRect(); return r.width && r.bottom > tr.top - 2 && r.top < tr.bottom && r.right > tr.left && r.left < tr.right; });
+  if (hit || tr.top < 4) {
+    // 가운데의 '다음' 버튼과 겹치지 않게 판 안쪽 왼쪽 위 모서리로
+    const q = board.screenOf(-4.4 + 0.3, 0, -2.9 + 0.3);
+    tt.style.left = `${Math.round(q.x)}px`;
+    tt.style.top = `${Math.round(q.y)}px`;
+    tt.classList.add('inside');
+  }
 }
 addEventListener('resize', () => requestAnimationFrame(placeTurnTag));
 function placeOk() {
@@ -1076,6 +1088,18 @@ function placeOk() {
   const p = board.confirmSpot();
   b.style.left = `${Math.round(p.x)}px`;
   b.style.top = `${Math.round(p.y)}px`;
+  // 판 안쪽에 들어온 차례 표시와 겹치면 그만큼 아래로
+  const tt = $('#turnTag');
+  if (tt.classList.contains('inside')) {
+    const t = tt.getBoundingClientRect(); const o = b.getBoundingClientRect();
+    if (!(t.right < o.left || o.right < t.left || t.bottom < o.top || o.bottom < t.top)) {
+      // 오른쪽으로 비켜 세운다 (이때 컵은 판 밖에 있다). 판 오른쪽 끝을 넘으면 아래로
+      const edge = board.screenOf(4.4 - 0.25, 0, -2.9 + 0.3).x;
+      const dx = t.right + 8 - o.left;
+      if (o.right + dx <= edge) b.style.left = `${Math.round(p.x + dx)}px`;
+      else b.style.top = `${Math.round(p.y + (t.bottom - o.top) + 6)}px`;
+    }
+  }
 }
 board.onConfirmShow = (on) => { $('#okBtn').hidden = !on; placeOk(); };
 addEventListener('resize', () => requestAnimationFrame(placeOk));
