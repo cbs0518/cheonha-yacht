@@ -123,6 +123,40 @@ function play(name, { vol = 1, rate = 1, at = 0 } = {}) {
   s.connect(g).connect(ac.destination);
   s.start(ac.currentTime + at);
 }
+/** 천하통일 팡파르: 전고(북) 세 번 + 징 + 종 (파일 없이 바로 합성) */
+function fanfare() {
+  if (!settings.sound) return;
+  audioInit();
+  if (!ac) return;
+  const t0 = ac.currentTime + 0.02;
+  const out = ac.createGain();
+  out.gain.value = 0.9;
+  out.connect(ac.destination);
+  // 북: 낮은 음이 툭 떨어지는 소리
+  [0, 0.16, 0.42].forEach((dt, k) => {
+    const o = ac.createOscillator(); const g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(k === 2 ? 120 : 95, t0 + dt);
+    o.frequency.exponentialRampToValueAtTime(42, t0 + dt + 0.35);
+    g.gain.setValueAtTime(0.0001, t0 + dt);
+    g.gain.exponentialRampToValueAtTime(k === 2 ? 1.0 : 0.75, t0 + dt + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.5);
+    o.connect(g).connect(out); o.start(t0 + dt); o.stop(t0 + dt + 0.55);
+  });
+  // 징: 어긋난 배음들이 길게 울린다
+  const gt = t0 + 0.42;
+  [[110, 0.5], [163, 0.32], [231, 0.22], [297, 0.16], [418, 0.1], [587, 0.07]].forEach(([f, a]) => {
+    const o = ac.createOscillator(); const g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f * 1.02, gt);
+    o.frequency.exponentialRampToValueAtTime(f, gt + 0.6);
+    g.gain.setValueAtTime(0.0001, gt);
+    g.gain.exponentialRampToValueAtTime(a, gt + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, gt + 3.2);
+    o.connect(g).connect(out); o.start(gt); o.stop(gt + 3.3);
+  });
+  play('bell1', { at: 0.45 }); play('bell2', { at: 0.7 }); play('coins', { at: 0.9, vol: 0.8 });
+}
 const bgm = new Audio('./sounds/bgm.mp3');
 bgm.loop = true;
 bgm.volume = 0.22;
@@ -306,7 +340,7 @@ function yachtFx(p) {
   }
   document.body.appendChild(fx);
   document.body.classList.add('shake');
-  play('bell1'); play('bell2', { at: 0.2 }); play('coins', { at: 0.35 }); play('heal', { at: 0.5, vol: 0.7 });
+  fanfare();
   setTimeout(() => document.body.classList.remove('shake'), 600);
   return new Promise((r) => setTimeout(() => { fx.classList.add('out'); setTimeout(() => { fx.remove(); r(); }, 450); }, 2300));
 }

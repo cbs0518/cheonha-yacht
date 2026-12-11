@@ -864,3 +864,27 @@ body.shake #app { animation: fxShake .55s ease-out; }
   animation: fxPor 2.3s ease-out .1s forwards;
 }
 @keyframes fxPor { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } 20% { opacity: .7; } 100% { opacity: .58; transform: translate(-50%, -50%) scale(1.05); } }
+
+/* 차례 표시: 판 윗테에 걸친 작은 옻칠 패 (불빛 점 + 글자) */
+#turnTag {
+  transform: translate(-50%, -50%) !important; margin: 0 !important;
+  display: flex; align-items: center; gap: 7px;
+  padding: 4px 14px 4px 11px !important; border-radius: 8px;
+  background: linear-gradient(180deg, #3a1d10, #22110a); border: 1px solid #b88a3a !important;
+  font-family: var(--serif); font-size: 13px !important; font-weight: 700; letter-spacing: .12em;
+  color: #f3e6cf !important;
+}
+#turnTag::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+#turnTag.mine::before { background: #5fd47a; box-shadow: 0 0 6px #5fd47a; animation: tagDot 1.2s ease-in-out infinite alternate; }
+#turnTag.theirs::before { background: #ff5a4e; box-shadow: 0 0 6px #ff5a4e; }
+#turnTag.mine { color: #bff2c9 !important; }
+#turnTag.theirs { color: #ffc9c3 !important; }
+@keyframes tagDot { to { opacity: .45; } }
+/* 차례 표시: 판 위 빈 공간에 조금 크게 (판 테두리에서 띄움) */
+#turnTag {
+  transform: translate(-50%, calc(-100% - 12px)) !important;
+  font-size: 16px !important; padding: 6px 18px 6px 14px !important; gap: 9px; border-radius: 10px;
+  border-width: 1.5px !important;
+}
+#turnTag::before { width: 10px; height: 10px; }
+@media (max-width: 420px) { #turnTag { font-size: 14px !important; padding: 5px 14px 5px 11px !important; } }
