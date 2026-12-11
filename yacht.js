@@ -288,7 +288,7 @@ function say(p, text, ms = 1800) {
 function yachtFx(p) {
   const fx = document.createElement('div');
   fx.id = 'yachtFx';
-  fx.innerHTML = `<div class="flash"></div><div class="rays"></div><div class="ring"></div><div class="ring r2"></div>
+  fx.innerHTML = `<div class="flash"></div><div class="rays"></div><div class="fxpor" style="background-image:url('./art/${p.hero.id}.jpg')"></div><div class="ring"></div><div class="ring r2"></div>
     <div class="title"><b>天下統一</b><span>천하통일</span><small>${esc(label(p))}</small></div>`;
   // 금빛 불꽃 조각
   const N = 70;

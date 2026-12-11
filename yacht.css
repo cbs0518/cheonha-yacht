@@ -853,3 +853,14 @@ body.shake #app { animation: fxShake .55s ease-out; }
 @media (prefers-reduced-motion: reduce) { #yachtFx .rays, #yachtFx i { display: none; } body.shake #app { animation: none; } }
 /* 차례 표시는 판 윗테 바로 위 가운데 */
 #turnTag { transform: translate(-50%, -100%); margin-top: -4px; font-size: 14px; padding: 4px 14px; }
+/* 천하통일: 굴린 장수의 원화를 뒤에 투명하게 */
+#yachtFx .fxpor {
+  position: absolute; left: 50%; top: 50%; width: min(110vw, 760px); height: min(110vh, 900px);
+  transform: translate(-50%, -50%) scale(1.15);
+  background: center 20% / cover no-repeat;
+  -webkit-mask: radial-gradient(ellipse 50% 55% at 50% 45%, #000 35%, transparent 75%);
+  mask: radial-gradient(ellipse 50% 55% at 50% 45%, #000 35%, transparent 75%);
+  opacity: 0;
+  animation: fxPor 2.3s ease-out .1s forwards;
+}
+@keyframes fxPor { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } 20% { opacity: .7; } 100% { opacity: .58; transform: translate(-50%, -50%) scale(1.05); } }
